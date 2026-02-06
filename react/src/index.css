@@ -1,0 +1,115 @@
+/* src/index.css */
+
+/* stylelint-disable at-rule-no-unknown */
+/* css-unknown-at-rules: ignore */
+
+/* === Custom Fonts === */
+
+/* Akira Expanded */
+@font-face {
+  font-family: 'Akira Expanded';
+  src: url('/fonts/Akira Expanded Demo.otf') format('opentype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* MADE Outer Sans Regular (your existing file) */
+@font-face {
+  font-family: 'MADE Outer Sans';
+  src: url('/fonts/MADE Outer Sans Regular PERSONAL USE.otf') format('opentype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Tailwind v4 imports */
+@import "tailwindcss";
+
+/* Font utility classes */
+@utility font-akira {
+  font-family: 'Akira Expanded', sans-serif;
+}
+
+@utility font-made-outer-sans {
+  font-family: 'MADE Outer Sans', sans-serif;
+  font-weight: normal;
+}
+
+/* Explicit regular variant (recommended for clarity when you want non-bold) */
+@utility font-made-outer-sans-regular {
+  font-family: 'MADE Outer Sans', sans-serif;
+  font-weight: normal;
+}
+
+/* Your global styles (optional) */
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-gray-50 text-gray-900;
+  }
+
+  /* Remove default focus outline if you prefer custom */
+  *:focus-visible {
+    outline: none;
+  }
+}
+
+/* Custom scrollbar (optional - uncomment if you want) */
+/*
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #f1f1f1;
+}
+::-webkit-scrollbar-thumb {
+  background: #F28920;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #E07A1A;
+}
+*/
+/* Loader Animation */
+
+.loader {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  position: relative;
+  animation: rotate 1s linear infinite;
+}
+
+.loader::before,
+.loader::after {
+  content: "";
+  box-sizing: border-box;
+  position: absolute;
+  inset: 0px;
+  border-radius: 50%;
+  border: 5px solid #FFF;
+  animation: prixClipFix 2s linear infinite;
+}
+
+.loader::after {
+  border-color: #FF3D00;
+  animation: prixClipFix 2s linear infinite, rotate 0.5s linear infinite reverse;
+  inset: 6px;
+}
+
+@keyframes rotate {
+  0% { transform: rotate(0deg) }
+  100% { transform: rotate(360deg) }
+}
+
+@keyframes prixClipFix {
+  0% { clip-path: polygon(50% 50%, 0 0, 0 0, 0 0, 0 0, 0 0) }
+  25% { clip-path: polygon(50% 50%, 0 0, 100% 0, 100% 0, 100% 0, 100% 0) }
+  50% { clip-path: polygon(50% 50%, 0 0, 100% 0, 100% 100%, 100% 100%, 100% 100%) }
+  75% { clip-path: polygon(50% 50%, 0 0, 100% 0, 100% 100%, 0 100%, 0 100%) }
+  100% { clip-path: polygon(50% 50%, 0 0, 100% 0, 100% 100%, 0 100%, 0 0) }
+}

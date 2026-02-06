@@ -1,0 +1,357 @@
+// src/Pages/SignUp.jsx
+import React, { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { IconEye, IconEyeOff } from "@tabler/icons-react";
+import api from "../api/axios";
+import { useContext } from "react";
+import { AuthContext } from "../context/AuthContext";
+
+export default function SignUp() {
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [successMsg, setSuccessMsg] = useState("");
+  const navigate = useNavigate();
+  const { login } = useContext(AuthContext);
+
+  // Password strength
+  const [strength, setStrength] = useState("");
+  const [strengthColor, setStrengthColor] = useState("gray");
+
+  // Password match status
+  const [matchMessage, setMatchMessage] = useState("");
+  const [matchColor, setMatchColor] = useState("gray");
+
+  const calculatePasswordStrength = (pwd) => {
+    if (!pwd) {
+      setStrength("");
+      setStrengthColor("gray");
+      return;
+    }
+
+    let score = 0;
+    if (pwd.length >= 10) score += 2;
+    else if (pwd.length >= 8) score += 1;
+    if (/[a-z]/.test(pwd)) score += 1;
+    if (/[A-Z]/.test(pwd)) score += 1;
+    if (/\d/.test(pwd)) score += 1;
+    if (/[!@#$%^&*(),.?":{}|<>]/.test(pwd)) score += 1;
+
+    if (score >= 5) {
+      setStrength("Strong");
+      setStrengthColor("green");
+    } else if (score >= 3) {
+      setStrength("Medium");
+      setStrengthColor("orange");
+    } else {
+      setStrength("Weak");
+      setStrengthColor("red");
+    }
+  };
+
+  const checkPasswordMatch = (confirm) => {
+    if (!confirm) {
+      setMatchMessage("");
+      setMatchColor("gray");
+      return;
+    }
+
+    if (confirm === password) {
+      setMatchMessage("Passwords match");
+      setMatchColor("green");
+    } else {
+      setMatchMessage("Passwords do not match");
+      setMatchColor("red");
+    }
+  };
+
+  const handlePasswordChange = (e) => {
+    const newPwd = e.target.value;
+    setPassword(newPwd);
+    calculatePasswordStrength(newPwd);
+    checkPasswordMatch(confirmPassword);
+  };
+
+  const handleConfirmPasswordChange = (e) => {
+    const confirm = e.target.value;
+    setConfirmPassword(confirm);
+    checkPasswordMatch(confirm);
+  };
+
+  const handleFullNameChange = (e) => {
+    const value = e.target.value;
+    // Only allow letters, spaces, hyphens, apostrophes
+    if (/^[a-zA-Z\s\-']*$/.test(value)) {
+      setFullName(value);
+    }
+  };
+
+  const handleSignup = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    setErrorMsg("");
+    setSuccessMsg("");
+
+    if (password !== confirmPassword) {
+      setErrorMsg("Passwords do not match");
+      setLoading(false);
+      return;
+    }
+
+    if (strength !== "Strong") {
+      setErrorMsg("Please use a strong password (at least 10 characters, upper/lowercase, numbers, symbols)");
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const response = await api.post("/register", {
+        fullName,
+        email,
+        password,
+        password_confirmation: confirmPassword,
+      });
+
+      console.log("Signup success:", response.data);
+
+      // Auto-login: ensure full user object (including role)
+      const userData = {
+        ...response.data.user,
+        role: response.data.user.role || "employee" // safety fallback
+      };
+
+      // Save to localStorage + update context immediately
+      localStorage.setItem("user", JSON.stringify(userData));
+      login(userData);
+
+      // Show success message
+      setSuccessMsg("Account created successfully! Logging you in...");
+
+      // Delay redirect slightly to allow context re-render
+      setTimeout(() => {
+        navigate("/");
+      }, 2500); // 2.5 seconds — gives Navbar time to show role
+    } catch (err) {
+      console.error("Signup failed:", err.response?.data || err.message);
+      let msg = "Signup failed. Please try again.";
+      if (err.response?.data?.errors) {
+        const errors = err.response.data.errors;
+        if (errors.email) msg = errors.email[0];
+        else if (errors.password) msg = errors.password[0];
+        else if (errors.fullName) msg = errors.fullName[0];
+      }
+      setErrorMsg(msg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col md:flex-row bg-white overflow-hidden relative">
+      {/* Full-screen loading overlay */}
+      {loading && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 backdrop-blur-sm">
+          <div className="flex flex-col items-center gap-4">
+            <span className="loader" />
+            <p className="text-white text-lg font-medium">Creating account...</p>
+          </div>
+        </div>
+      )}
+
+      {/* Custom center-top success toast */}
+      {successMsg && (
+        <div
+          className="
+            fixed top-6 left-1/2 -translate-x-1/2 z-50
+            flex items-center gap-3 px-8 py-4
+            bg-green-600 text-white rounded-xl shadow-2xl
+            animate-in slide-in-from-top fade-in duration-500
+            max-w-lg text-center font-medium
+          "
+        >
+          <img
+            src="/check.svg"
+            alt="Success"
+            className="w-7 h-7"
+          />
+          <p>{successMsg}</p>
+        </div>
+      )}
+
+      {/* Left Side - White Form Panel */}
+      <div className="md:w-1/2 flex flex-col justify-center items-center px-6 md:px-12 lg:px-16 bg-white h-screen md:h-auto relative">
+        {/* Logo + Title - top-left */}
+        <div className="absolute top-6 left-6 md:top-8 md:left-8 lg:top-10 lg:left-10 z-10">
+          <div className="flex items-center gap-3 opacity-90">
+            <img
+              src="/ocd_logo.svg"
+              alt="OCD Logo"
+              className="h-7 w-7 md:h-8 md:w-8 object-contain drop-shadow-sm"
+            />
+            <div className="flex flex-col">
+              <h2 className="text-lg md:text-xl font-bold text-gray-900">
+                Employee Monthly Tracker
+              </h2>
+              <p className="text-xs text-gray-600">
+                Office Of Civil Defense
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Form content */}
+        <div className="w-full max-w-md mt-20 md:mt-24 lg:mt-28">
+          <div className="text-center mb-8">
+            <h1 className="text-3xl md:text-4xl font-made-outer-sans-regular text-gray-900 mb-2">
+              Create your account
+            </h1>
+            <p className="text-base text-gray-600">
+              Please fill in your details to get started
+            </p>
+          </div>
+
+          <form onSubmit={handleSignup} className="space-y-5">
+            <input
+              type="text"
+              value={fullName}
+              onChange={handleFullNameChange}
+              required
+              disabled={loading}
+              className="w-full px-5 py-3.5 border border-gray-300 rounded-[10px] focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-200 transition-all bg-[#F5F7F9] text-sm disabled:opacity-60 disabled:cursor-not-allowed placeholder:text-gray-500 shadow-none"
+              placeholder="Full Name"
+            />
+
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+              disabled={loading}
+              className="w-full px-5 py-3.5 border border-gray-300 rounded-[10px] focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-200 transition-all bg-[#F5F7F9] text-sm disabled:opacity-60 disabled:cursor-not-allowed placeholder:text-gray-500 shadow-none"
+              placeholder="Email address"
+            />
+
+            <div>
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  value={password}
+                  onChange={handlePasswordChange}
+                  required
+                  disabled={loading}
+                  className="w-full px-5 py-3.5 border border-gray-300 rounded-[10px] focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-200 transition-all bg-[#F5F7F9] text-sm pr-14 disabled:opacity-60 disabled:cursor-not-allowed placeholder:text-gray-500 shadow-none"
+                  placeholder="Password"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  disabled={loading}
+                  className="absolute inset-y-0 right-5 flex items-center text-gray-500 hover:text-gray-700 transition-colors disabled:opacity-50"
+                >
+                  {showPassword ? <IconEyeOff size={20} /> : <IconEye size={20} />}
+                </button>
+              </div>
+
+              {/* Password strength indicator */}
+              {password && (
+                <div className="mt-2">
+                  <div className="h-1.5 w-full bg-gray-200 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full transition-all duration-300 ${
+                        strengthColor === "red"
+                          ? "bg-red-500 w-1/3"
+                          : strengthColor === "orange"
+                          ? "bg-orange-500 w-2/3"
+                          : "bg-green-500 w-full"
+                      }`}
+                    />
+                  </div>
+                  <p
+                    className={`text-sm mt-1 font-medium ${
+                      strengthColor === "red"
+                        ? "text-red-600"
+                        : strengthColor === "orange"
+                        ? "text-orange-600"
+                        : "text-green-600"
+                    }`}
+                  >
+                    Password strength: {strength || "—"}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <div className="relative">
+                <input
+                  type={showConfirmPassword ? "text" : "password"}
+                  value={confirmPassword}
+                  onChange={handleConfirmPasswordChange}
+                  required
+                  disabled={loading}
+                  className="w-full px-5 py-3.5 border border-gray-300 rounded-[10px] focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-200 transition-all bg-[#F5F7F9] text-sm pr-14 disabled:opacity-60 disabled:cursor-not-allowed placeholder:text-gray-500 shadow-none"
+                  placeholder="Confirm Password"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                  disabled={loading}
+                  className="absolute inset-y-0 right-5 flex items-center text-gray-500 hover:text-gray-700 transition-colors disabled:opacity-50"
+                >
+                  {showConfirmPassword ? <IconEyeOff size={20} /> : <IconEye size={20} />}
+                </button>
+              </div>
+
+              {/* Password match indicator */}
+              {confirmPassword && (
+                <p
+                  className={`text-sm mt-2 font-medium ${
+                    matchColor === "green" ? "text-green-600" : "text-red-600"
+                  }`}
+                >
+                  {matchMessage}
+                </p>
+              )}
+            </div>
+
+            {errorMsg && (
+              <p className="text-red-600 text-sm text-center font-medium">{errorMsg}</p>
+            )}
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full bg-orange-500 text-white py-3.5 rounded-[10px] font-bold text-base hover:bg-orange-600 transition-colors shadow-lg disabled:opacity-60 disabled:cursor-not-allowed mt-2"
+            >
+              Sign Up
+            </button>
+          </form>
+
+          <div className="mt-6 text-center text-gray-600 text-sm">
+            Already have an account?{" "}
+            <Link
+              to="/login"
+              className="text-orange-600 font-bold hover:text-orange-800 transition-colors"
+            >
+              Login
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      {/* Right Side - Orange Illustration Panel */}
+      <div className="md:w-1/2 bg-[#F28920] relative overflow-hidden h-screen md:h-auto">
+        <img
+          src="/i_dash.svg"
+          alt="Dashboard Illustration"
+          className="absolute bottom-0 right-0 w-3/5 md:w-4/5 lg:w-3/4 xl:w-2/3 object-contain"
+        />
+      </div>
+    </div>
+  );
+}
