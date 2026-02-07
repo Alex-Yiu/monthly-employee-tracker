@@ -50,18 +50,17 @@ class CalendarEntryController extends Controller
     /**
      * FINAL FIXED UPDATE METHOD
      */
-   public function update(Request $request, $id)
+  public function update(Request $request, $id)
 {
     $entry = CalendarEntry::findOrFail($id);
 
     Log::info('UPDATE REQUEST DATA', $request->all());
 
     $validated = $request->validate([
-        'name' => 'sometimes|nullable|string|max:255',
         'status' => 'sometimes|required|string',
         'color' => 'sometimes|nullable|string',
         'remarks' => 'sometimes|nullable|string',
-        'attachment' => 'sometimes|file|mimes:jpg,jpeg,png,pdf|max:2048',
+        'attachment' => 'sometimes|file|mimes:jpg,jpeg,png,pdf|max:5120',
         'clear_attachment' => 'sometimes|boolean',
     ]);
 
@@ -77,19 +76,31 @@ class CalendarEntryController extends Controller
         $entry->remarks = $validated['remarks'];
     }
 
+    // 🧹 REMOVE EXISTING FILE
     if ($request->boolean('clear_attachment')) {
-        if ($entry->attachment) {
-            Storage::delete($entry->attachment);
+        if ($entry->attachment_path) {
+            Storage::delete($entry->attachment_path);
         }
-        $entry->attachment = null;
+
+        $entry->attachment_path = null;
+        $entry->original_file_name = null;
+        $entry->file_name = null;
     }
 
+    // 📎 UPLOAD NEW FILE
     if ($request->hasFile('attachment')) {
-        if ($entry->attachment) {
-            Storage::delete($entry->attachment);
+        // Remove old file if exists
+        if ($entry->attachment_path) {
+            Storage::delete($entry->attachment_path);
         }
-        $path = $request->file('attachment')->store('attachments');
-        $entry->attachment = $path;
+
+        $file = $request->file('attachment');
+
+        $path = $file->store('attachments');
+
+        $entry->attachment_path = $path;
+        $entry->original_file_name = $file->getClientOriginalName();
+        $entry->file_name = basename($path);
     }
 
     $entry->save();
