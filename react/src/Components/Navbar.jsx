@@ -2,20 +2,30 @@
 import React, { useState, useContext } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { IconMenu2, IconX, IconLogout } from "@tabler/icons-react";
-import { AuthContext } from "../context/AuthContext"; // ← added
+import { AuthContext } from "../context/AuthContext";
 
 export default function Navbar() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const navigate = useNavigate();
-  const { user, logout } = useContext(AuthContext); // ← added
+  const { user, logout, loading } = useContext(AuthContext);
 
   const handleLogout = () => {
-    logout(); // Clears context + localStorage
-    setIsProfileOpen(false);
-    setIsMobileMenuOpen(false);
-    navigate("/login");
+    if (window.confirm("Are you sure you want to log out?")) {
+      logout();
+      setIsProfileOpen(false);
+      setIsMobileMenuOpen(false);
+      navigate("/login");
+    }
   };
+
+  if (loading) {
+    return null; // Don't render navbar while auth is loading
+  }
+
+  const roleDisplay = user?.role
+    ? user.role.charAt(0).toUpperCase() + user.role.slice(1)
+    : "User";
 
   return (
     <header className="fixed top-0 left-0 right-0 z-50 bg-white border-b border-gray-200 shadow-md">
@@ -92,7 +102,7 @@ export default function Navbar() {
                     {user?.name || "Guest"}
                   </p>
                   <p className="text-xs text-gray-500">
-                    {user?.role ? user.role.charAt(0).toUpperCase() + user.role.slice(1) : ""}
+                    Role: {roleDisplay}
                   </p>
                 </div>
                 <button
@@ -167,7 +177,7 @@ export default function Navbar() {
                     {user?.name || "Guest"}
                   </p>
                   <p className="text-xs text-gray-500">
-                    {user?.role ? user.role.charAt(0).toUpperCase() + user.role.slice(1) : ""}
+                    Role: {roleDisplay}
                   </p>
                 </div>
               </div>

@@ -15,58 +15,63 @@ class DashboardController extends Controller
         $query = DB::table('calendar_entries')
             ->where('date', 'like', $month . '%');
 
-        $onLeave = $query->clone()->where('status', 'on_leave')->count();
-        $cto = $query->clone()->where('status', 'cto')->count();
-        $autoOffset = $query->clone()->where('status', 'auto_offset')->count();
-
         return response()->json([
             'total_entries' => $query->count(),
-            'on_leave'      => $onLeave,
-            'cto'           => $cto,
-            'auto_offset'   => $autoOffset,
+            'on_leave' => $query->clone()->where('status', 'on_leave')->count(),
+            'cto' => $query->clone()->where('status', 'cto')->count(),
+            'auto_offset' => $query->clone()->where('status', 'auto_offset')->count(),
+            'on_leave_not_filed' => $query->clone()->where('status', 'on_leave_not_filed')->count(),
+            'auto_offset_not_filed' => $query->clone()->where('status', 'auto_offset_not_filed')->count(),
         ]);
     }
 
-    private function buildFilteredQuery(Request $request, $status)
+    private function getGroupedTotals(Request $request, $status, $filed = null)
     {
-        $month = $request->query('month', now()->format('Y-m')); // default to current month
+        $month = $request->query('month', now()->format('Y-m'));
 
         $query = DB::table('calendar_entries')
             ->join('employees', 'calendar_entries.employee_id', '=', 'employees.id')
-            ->where('status', $status)
-            ->where('date', 'like', $month . '%');
+            ->where('calendar_entries.status', $status)
+            ->where('calendar_entries.date', 'like', $month . '%');
+
+        // If filed filter is specified (e.g. not filed = filed is null/false)
+        if ($filed !== null) {
+            $query->where('calendar_entries.filed', $filed); // adjust column name if different
+        }
 
         return $query->select('employees.name', DB::raw('COUNT(*) as total'))
-            ->groupBy('employees.id', 'employees.name');
+            ->groupBy('employees.id', 'employees.name')
+            ->orderByDesc('total')
+            ->get();
     }
 
     public function onLeaveNotFiled(Request $request)
     {
-        $data = $this->buildFilteredQuery($request, 'on_leave_not_filed')->get();
-        return response()->json($data);
+        return response()->json($this->getGroupedTotals($request, 'on_leave_not_filed'));
     }
 
     public function autoOffsetNotFiled(Request $request)
     {
-        $data = $this->buildFilteredQuery($request, 'auto_offset_not_filed')->get();
-        return response()->json($data);
+        return response()->json($this->getGroupedTotals($request, 'auto_offset_not_filed'));
     }
 
     public function onLeave(Request $request)
     {
-        $data = $this->buildFilteredQuery($request, 'on_leave')->get();
-        return response()->json($data);
+        return response()->json($this->getGroupedTotals($request, 'on_leave'));
     }
 
     public function autoOffset(Request $request)
     {
-        $data = $this->buildFilteredQuery($request, 'auto_offset')->get();
-        return response()->json($data);
+        return response()->json($this->getGroupedTotals($request, 'auto_offset'));
     }
 
     public function cto(Request $request)
     {
-        $data = $this->buildFilteredQuery($request, 'cto')->get();
-        return response()->json($data);
+        return response()->json($this->getGroupedTotals($request, 'cto'));
     }
+    
+    public function onDuty(Request $request)
+{
+    return response()->json($this->getGroupedTotals($request, 'on_duty'));
+}
 }

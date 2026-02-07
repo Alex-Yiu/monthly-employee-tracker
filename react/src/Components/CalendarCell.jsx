@@ -3,14 +3,14 @@ import React from "react";
 import { format } from "date-fns";
 import { IconNote } from "@tabler/icons-react";
 
-export default function CalendarCell({ date, entries = [], onClick, onDelete, onEdit }) {
+export default function CalendarCell({ date, entries = [], filterStatus = "all", onClick, onDelete, onEdit }) {
   const dayNumber = format(date, "d");
   const today = new Date();
   const isCurrentDay = format(date, "yyyy-MM-dd") === format(today, "yyyy-MM-dd");
 
   return (
     <div
-      onClick={onClick} // click cell to add new
+      onClick={onClick}
       className={`
         border-b border-r border-gray-100 min-h-35 p-2 cursor-pointer
         hover:bg-gray-50 transition-colors
@@ -22,46 +22,52 @@ export default function CalendarCell({ date, entries = [], onClick, onDelete, on
       </div>
 
       <div className="mt-1 space-y-1">
-        {entries.map((entry, index) => (
-          <div
-            key={entry.id || index} // ← Use entry.id if exists, fallback to index
-            onClick={(e) => {
-              e.stopPropagation();
-              onEdit(entry, index); // click tag to edit
-            }}
-            className="
-              relative flex items-center gap-2 px-2.5 py-1.5 rounded text-white text-sm truncate cursor-pointer
-              hover:opacity-90 transition-opacity
-            "
-            style={{ backgroundColor: entry.color }}
-          >
-            {/* Show IconNote if remarks exist */}
-            {entry.remarks && entry.remarks.trim() !== "" && (
-              <IconNote size={16} stroke={2} className="shrink-0" />
-            )}
+        {entries.map((entry, index) => {
+          // Determine if this entry matches the filter
+          const isMatching = filterStatus === "all" || entry.status === filterStatus;
 
-            <span className="truncate flex-1">{entry.name}</span>
-
-            {/* "X" remove button – always visible */}
-            <button
+          return (
+            <div
+              key={entry.id || index}
               onClick={(e) => {
                 e.stopPropagation();
-                onDelete(index);
+                onEdit(entry, index);
               }}
-              className="
-                text-white hover:text-red-200
-                text-xl font-bold leading-none
-                w-6 h-6 flex items-center justify-center
-                rounded-full hover:bg-red-500/30
-                transition-all duration-150
-                cursor-pointer
-              "
-              title="Remove entry"
+              className={`
+                relative flex items-center gap-2 px-2.5 py-1.5 rounded text-white text-sm truncate cursor-pointer
+                transition-all duration-200
+                ${isMatching 
+                  ? "opacity-100 hover:opacity-90" 
+                  : "opacity-30 saturate-0 grayscale hover:opacity-50"}
+              `}
+              style={{ backgroundColor: entry.color }}
             >
-              ×
-            </button>
-          </div>
-        ))}
+              {entry.remarks && entry.remarks.trim() !== "" && (
+                <IconNote size={16} stroke={2} className="shrink-0" />
+              )}
+
+              <span className="truncate flex-1">{entry.name}</span>
+
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDelete(index);
+                }}
+                className={`
+                  text-white hover:text-red-200
+                  text-xl font-bold leading-none
+                  w-6 h-6 flex items-center justify-center
+                  rounded-full hover:bg-red-500/30
+                  transition-all duration-150
+                  cursor-pointer
+                `}
+                title="Remove entry"
+              >
+                ×
+              </button>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

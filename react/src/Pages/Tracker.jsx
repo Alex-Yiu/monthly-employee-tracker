@@ -7,17 +7,18 @@ import ConfirmationModal from "../Modals/Confirmation";
 import CalendarCell from "../Components/CalendarCell";
 import {
   IconChevronLeft,
-  IconChevronRight
+  IconChevronRight,
+  IconFilter,
 } from "@tabler/icons-react";
 import api from "../api/axios";
 
 const STATUS_OPTIONS = [
-  { label: "On duty", color: "#4CAF50" },
-  { label: "Compensatory time off (CTO)", color: "#016630" },
-  { label: "On leave", color: "#E64444" },
-  { label: "Auto-Offset", color: "#4196E4" },
-  { label: "On leave (not filed)", color: "#FBBE80" },
-  { label: "Auto-offset (not filed)", color: "#B4A7D6" },
+  { label: "On duty", color: "#7F4F24", value: "on_duty" },
+  { label: "Compensatory time off (CTO)", color: "#016630", value: "cto" },
+  { label: "On leave", color: "#E64444", value: "on_leave" },
+  { label: "Auto-Offset", color: "#4196E4", value: "auto_offset" },
+  { label: "On leave (not filed)", color: "#FBBE80", value: "on_leave_not_filed" },
+  { label: "Auto-offset (not filed)", color: "#B4A7D6", value: "auto_offset_not_filed" },
 ];
 
 const MONTHS = [
@@ -36,6 +37,9 @@ export default function Tracker() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
+
+  const [filterStatus, setFilterStatus] = useState("all");
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
   useEffect(() => {
     const fetchEmployees = async () => {
@@ -127,7 +131,7 @@ export default function Tracker() {
         }
 
         const statusMap = {
-          "#4CAF50": "on_duty",
+          "#7F4F24": "on_duty",
           "#016630": "cto",
           "#E64444": "on_leave",
           "#4196E4": "auto_offset",
@@ -143,23 +147,20 @@ export default function Tracker() {
         formData.append('color', entry.color);
         formData.append('status', statusMap[entry.color] || "on_duty");
 
-        // Handle attachment
         if (entry.attachment) {
           formData.append('attachment', entry.attachment);
         }
         if (entry.clear_attachment) {
-          formData.append('clear_attachment', '1'); // Flag to remove attachment
+          formData.append('clear_attachment', '1');
         }
 
         let savedEntry;
         if (editIndex !== null && entry.id) {
-          // Update (PUT) - important: use entry.id from modal
           const res = await api.put(`/calendar-entries/${entry.id}`, formData, {
             headers: { 'Content-Type': 'multipart/form-data' },
           });
           savedEntry = res.data;
         } else {
-          // Create (POST)
           const res = await api.post('/calendar-entries', formData, {
             headers: { 'Content-Type': 'multipart/form-data' },
           });
@@ -169,7 +170,6 @@ export default function Tracker() {
         savedEntries.push(savedEntry);
       }
 
-      // Update local state optimistically
       setEntriesByDate(prev => {
         const dayEntries = [...(prev[dateKey] || [])];
         if (editIndex !== null) {
@@ -180,13 +180,10 @@ export default function Tracker() {
         return { ...prev, [dateKey]: dayEntries };
       });
 
-      // Re-fetch full month to sync
       await fetchEntries();
-
     } catch (err) {
       console.error("Save failed:", err);
-      const errorMsg = err.response?.data?.message || err.message || "Failed to save entry.";
-      alert(errorMsg);
+      alert(err.response?.data?.message || err.message || "Failed to save entry.");
     }
 
     closeModal();
@@ -235,50 +232,116 @@ export default function Tracker() {
       <div className="min-h-screen bg-white pt-20 md:pt-24">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
           <div className="bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden">
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 px-6 py-4 border-b border-gray-200">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 px-6 py-5 border-b border-gray-200">
               <button
                 onClick={handleToday}
                 className={`
-                  px-5 py-2 text-sm font-medium rounded-md transition-colors shadow-sm
+                  px-6 py-2.5 text-sm font-semibold rounded-md transition-colors shadow-sm
                   ${isCurrentMonthToday
                     ? "bg-[#F28920] text-white hover:bg-[#E07A1A]"
-                    : "bg-white border border-gray-300 text-gray-700 hover:bg-gray-50"}
+                    : "bg-white border border-gray-300 text-gray-800 hover:bg-gray-50 hover:border-[#F28920]/50"}
                 `}
               >
                 Today
               </button>
-              <div className="flex items-center gap-2 sm:gap-4">
+
+              <div className="flex items-center gap-3 sm:gap-5">
                 <button
                   onClick={handlePrevMonth}
-                  className="p-2 rounded-full hover:bg-gray-100 text-gray-700 transition-colors focus:outline-none focus:ring-2 focus:ring-[#F28920]/50"
+                  className="p-2.5 rounded-md hover:bg-gray-100 text-gray-700 transition-colors focus:outline-none focus:ring-2 focus:ring-[#F28920]/40"
                   aria-label="Previous month"
                 >
                   <IconChevronLeft size={24} stroke={2} />
                 </button>
-                <h1 className="text-xl sm:text-2xl font-bold text-gray-900 min-w-55 text-center px-4 py-1.5 rounded-lg hover:bg-gray-50 transition-colors">
+
+                <h1 className="text-xl sm:text-2xl font-bold text-gray-900 px-6 py-2 rounded-md bg-gray-50">
                   {MONTHS[currentMonth.getMonth()]} {currentMonth.getFullYear()}
                 </h1>
+
                 <button
                   onClick={handleNextMonth}
-                  className="p-2 rounded-full hover:bg-gray-100 text-gray-700 transition-colors focus:outline-none focus:ring-2 focus:ring-[#F28920]/50"
+                  className="p-2.5 rounded-md hover:bg-gray-100 text-gray-700 transition-colors focus:outline-none focus:ring-2 focus:ring-[#F28920]/40"
                   aria-label="Next month"
                 >
                   <IconChevronRight size={24} stroke={2} />
                 </button>
               </div>
-              <select
-                className="w-full sm:w-auto px-4 py-2 bg-gray-100 text-gray-800 rounded-md text-sm font-medium border border-gray-300 focus:outline-none focus:ring-2 focus:ring-[#F28920]/50 appearance-none cursor-pointer"
-                defaultValue="Month"
-              >
-                <option>Month</option>
-                <option>Week</option>
-                <option>Day</option>
-              </select>
+
+              {/* Custom Dropdown - white style with subtle orange */}
+              <div className="relative min-w-55">
+                <button
+                  onClick={() => setIsDropdownOpen(!isDropdownOpen)}
+                  className={`
+                    w-full flex items-center justify-between px-4 py-2.5 text-sm font-medium
+                    bg-white border border-gray-300 rounded-md text-gray-800
+                    hover:border-[#F28920]/60 hover:shadow-sm
+                    focus:outline-none focus:ring-2 focus:ring-[#F28920]/30 focus:border-[#F28920]/50
+                    transition-all duration-200
+                    ${isDropdownOpen ? "border-[#F28920] shadow-md" : ""}
+                  `}
+                >
+                  <div className="flex items-center gap-2">
+                    <IconFilter size={18} className="text-[#F28920]" />
+                    <span>{filterStatus === "all" ? "All Statuses" : STATUS_OPTIONS.find(opt => opt.value === filterStatus)?.label || "All Statuses"}</span>
+                  </div>
+                  <svg 
+                    className={`w-4 h-4 text-gray-600 transition-transform ${isDropdownOpen ? "rotate-180" : ""}`}
+                    fill="none" 
+                    stroke="currentColor" 
+                    viewBox="0 0 24 24"
+                  >
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+
+                {/* Dropdown Panel - white, full list, no scrollbar */}
+                {isDropdownOpen && (
+                  <>
+                    <div 
+                      className="fixed inset-0 z-40" 
+                      onClick={() => setIsDropdownOpen(false)} 
+                    />
+
+                    <div className="absolute right-0 mt-1 w-full bg-white border border-gray-300 rounded-md shadow-lg z-50">
+                      <div className="py-1">
+                        <button
+                          onClick={() => {
+                            setFilterStatus("all");
+                            setIsDropdownOpen(false);
+                          }}
+                          className={`w-full text-left px-4 py-2.5 text-sm flex items-center justify-between ${
+                            filterStatus === "all" ? "bg-[#F28920]/10 text-[#F28920] font-medium" : "text-gray-800 hover:bg-gray-50"
+                          }`}
+                        >
+                          All Statuses
+                          {filterStatus === "all" && <span className="text-[#F28920]">✓</span>}
+                        </button>
+
+                        {STATUS_OPTIONS.map(opt => (
+                          <button
+                            key={opt.value}
+                            onClick={() => {
+                              setFilterStatus(opt.value);
+                              setIsDropdownOpen(false);
+                            }}
+                            className={`w-full text-left px-4 py-2.5 text-sm flex items-center justify-between ${
+                              filterStatus === opt.value ? "bg-[#F28920]/10 text-[#F28920] font-medium" : "text-gray-800 hover:bg-gray-50"
+                            }`}
+                          >
+                            {opt.label}
+                            {filterStatus === opt.value && <span className="text-[#F28920]">✓</span>}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
 
             <div className="grid grid-cols-7 bg-gray-50 border-b border-gray-200">
               {["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map(day => (
-                <div key={day} className="py-4 text-center text-sm font-semibold text-gray-700 border-r border-gray-200 last:border-r-0">
+                <div key={day} className="py-5 text-center text-sm font-semibold text-gray-700 border-r border-gray-200 last:border-r-0">
                   {day}
                 </div>
               ))}
@@ -286,7 +349,7 @@ export default function Tracker() {
 
             <div className="grid grid-cols-7">
               {emptyCells.map((_, i) => (
-                <div key={`empty-${i}`} className="border-b border-r border-gray-100 min-h-35" />
+                <div key={`empty-${i}`} className="border-b border-r border-gray-100 min-h-36" />
               ))}
 
               {days.map(day => {
@@ -298,6 +361,7 @@ export default function Tracker() {
                     key={dateKey}
                     date={day}
                     entries={dayEntries}
+                    filterStatus={filterStatus}
                     onClick={() => openModal(day)}
                     onDelete={(index) => requestDelete(dateKey, index)}
                     onEdit={(entry, index) => openModal(day, entry, index)}

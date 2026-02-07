@@ -10,7 +10,6 @@ use App\Http\Controllers\Api\CalendarEntryController;
 Route::middleware('web')->group(function () {
     Route::post('/login', [AuthController::class, 'login']);
 });
-
 Route::post('/register', [AuthController::class, 'register']);
 
 // Employees
@@ -21,17 +20,13 @@ Route::get('/calendar-entries', [CalendarEntryController::class, 'index']);
 Route::post('/calendar-entries', [CalendarEntryController::class, 'store']);
 Route::put('/calendar-entries/{id}', [CalendarEntryController::class, 'update']);
 Route::delete('/calendar-entries/{id}', [CalendarEntryController::class, 'destroy']);
+Route::get('/calendar-entries/{id}/download', [CalendarEntryController::class, 'download']); // Removed auth for now
 
-Route::middleware('auth:sanctum')->group(function () {
-    Route::get('/calendar-entries/{id}/download', [CalendarEntryController::class, 'download']);
-
-    // ADD THESE LINES → Dashboard routes
-    Route::get('/dashboard/stats', [DashboardController::class, 'stats']);
-    Route::get('/dashboard/on-leave-not-filed', [DashboardController::class, 'onLeaveNotFiled']);
-    Route::get('/dashboard/auto-offset-not-filed', [DashboardController::class, 'autoOffsetNotFiled']);
-    Route::get('/dashboard/on-leave', [DashboardController::class, 'onLeave']);
-    Route::get('/dashboard/auto-offset', [DashboardController::class, 'autoOffset']);
-    Route::get('/dashboard/cto', [DashboardController::class, 'cto']);
-});
-
-Route::middleware('auth:sanctum')->get('/dashboard/stats', [DashboardController::class, 'stats']);
+// Dashboard routes - temporarily NO AUTH (add back later)
+Route::get('/dashboard/stats', [DashboardController::class, 'stats']);
+Route::get('/dashboard/on-leave-not-filed', [DashboardController::class, 'onLeaveNotFiled']);
+Route::get('/dashboard/auto-offset-not-filed', [DashboardController::class, 'autoOffsetNotFiled']);
+Route::get('/dashboard/on-leave', [DashboardController::class, 'onLeave']);
+Route::get('/dashboard/auto-offset', [DashboardController::class, 'autoOffset']);
+Route::get('/dashboard/cto', [DashboardController::class, 'cto']);
+Route::get('/dashboard/on-duty', [DashboardController::class, 'onDuty']);

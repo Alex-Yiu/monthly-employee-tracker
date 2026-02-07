@@ -1,28 +1,31 @@
 // src/Components/TableCard.jsx
 import React from "react";
-import { IconDotsVertical, IconFilesOff } from "@tabler/icons-react";
+import { IconDotsVertical, IconFilesOff, IconDeviceLaptop } from "@tabler/icons-react";
 import { format } from "date-fns";
 
 export default function TableCard({ title, icon: Icon = IconFilesOff, data = [], selectedDate }) {
-  // Icon background & tint color logic
+  // Icon background & tint color logic (solid 100% opacity)
   let iconBg = "bg-gray-100";
   let iconColor = "text-gray-700";
 
   if (title.includes("On leave (Not filed)")) {
-    iconBg = "bg-[#FEF1F8]";
-    iconColor = "text-[#E64444]";
+    iconBg = "bg-[#FBBE80]";      // solid orange-peach
+    iconColor = "text-white";     // black for contrast on light color
   } else if (title.includes("Auto-offset (Not filed)")) {
-    iconBg = "bg-[#E1F1FF]";
-    iconColor = "text-[#4196E4]";
+    iconBg = "bg-[#B4A7D6]";      // solid light purple
+    iconColor = "text-white";     // black for contrast
   } else if (title === "On leave") {
-    iconBg = "bg-[#FEF1F8]";
-    iconColor = "text-[#E64444]";
+    iconBg = "bg-[#E64444]";      // solid red
+    iconColor = "text-white";
   } else if (title === "Auto-Offset") {
-    iconBg = "bg-[#E1F1FF]";
-    iconColor = "text-[#4196E4]";
+    iconBg = "bg-[#4196E4]";      // solid blue
+    iconColor = "text-white";
   } else if (title === "CTO") {
-    iconBg = "bg-[#ECFDF2]";
-    iconColor = "text-[#016630]";
+    iconBg = "bg-[#016630]";      // solid green
+    iconColor = "text-white";
+  } else if (title === "On duty") {
+    iconBg = "bg-[#7F4F24]";      // solid brown
+    iconColor = "text-white";
   }
 
   const isWarningTable =
@@ -34,14 +37,20 @@ export default function TableCard({ title, icon: Icon = IconFilesOff, data = [],
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-      {/* Header */}
+      {/* Header - no color, original gray */}
       <div className="flex items-center justify-between px-5 py-4 bg-gray-50 border-b border-gray-200">
         <div className="flex items-center gap-3">
           <div className={`w-8 h-8 flex items-center justify-center rounded-lg ${iconBg}`}>
-            <Icon size={20} stroke={2} className={iconColor} />
+            {title === "On duty" ? (
+              <IconDeviceLaptop size={20} stroke={2} className={iconColor} />
+            ) : (
+              <Icon size={20} stroke={2} className={iconColor} />
+            )}
           </div>
           <div>
-            <h3 className="text-base font-semibold text-gray-900">{title}</h3>
+            <h3 className="text-base font-semibold text-gray-900">
+              {title}
+            </h3>
           </div>
         </div>
         <button className="text-gray-400 hover:text-gray-700 transition-colors">

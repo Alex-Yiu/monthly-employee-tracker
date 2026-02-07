@@ -8,7 +8,7 @@ import api from "../api/axios";
 Modal.setAppElement("#root");
 
 const STATUS_OPTIONS = [
-  { label: "On duty", color: "#4CAF50" },
+  { label: "On duty", color: "#7F4F24" },
   { label: "Compensatory time off (CTO)", color: "#016630" },
   { label: "On leave", color: "#E64444" },
   { label: "Auto-Offset", color: "#4196E4" },

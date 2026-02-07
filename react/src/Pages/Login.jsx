@@ -1,10 +1,16 @@
 // src/Pages/Login.jsx
-import axios from "axios";
 import React, { useState, useContext } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { IconEye, IconEyeOff } from "@tabler/icons-react";
-import api from "../api/axios";
 import { AuthContext } from "../context/AuthContext";
+
+// Fake/mock user for development (remove this later)
+const MOCK_USER = {
+  id: 1,
+  name: "Michael Overly",
+  email: "admin@example.com",
+  role: "admin", // or "employee"
+};
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -16,40 +22,21 @@ export default function Login() {
   const { login } = useContext(AuthContext);
 
   const handleLogin = async (e) => {
-  e.preventDefault();
-  setLoading(true);
-  setErrorMsg("");
+    e.preventDefault();
+    setLoading(true);
+    setErrorMsg("");
 
-  try {
-    // Use full URL or axios directly for CSRF (bypasses /api baseURL)
-    await axios.get('http://localhost:8000/sanctum/csrf-cookie', {
-      withCredentials: true,
-    });
+    // Simulate successful login (for development only)
+    setTimeout(() => {
+      console.log("Dev mode: Auto-login with mock user");
+      login(MOCK_USER);
+      localStorage.setItem("user", JSON.stringify(MOCK_USER));
 
-    // Now use your api instance for the actual login (which goes to /api/login)
-    const response = await api.post("/login", {
-      email,
-      password,
-    });
-
-    console.log("Login success:", response.data);
-    console.log("Request headers:", api.defaults.headers.common);
-
-    const userData = response.data.user;
-    login(userData);
-    localStorage.setItem("user", JSON.stringify(userData));
-
-    navigate("/");
-  } catch (err) {
-    console.error("Login failed:", err.response?.data || err.message);
-    const msg = err.response?.data?.message || "Login failed. Check email/password.";
-    setErrorMsg(msg);
-  } finally {
-    setLoading(false);
-  }
+      navigate("/"); // or "/dashboard" if your route is different
+      setLoading(false);
+    }, 800); // fake delay
   };
 
-  // Return JSX remains EXACTLY the same as your current code
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-white overflow-hidden relative">
       {/* Full-screen loading overlay */}
@@ -95,7 +82,7 @@ export default function Login() {
             </p>
           </div>
 
-          {/* Form */}
+          {/* Form - now just simulates login */}
           <form onSubmit={handleLogin} className="space-y-5">
             {/* Email */}
             <div>

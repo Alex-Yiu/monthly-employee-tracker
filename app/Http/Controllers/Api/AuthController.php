@@ -11,6 +11,21 @@ use App\Models\User;
 
 class AuthController extends Controller
 {
+    public function logout(Request $request)
+{
+    // Revoke Sanctum token if using token auth
+    $request->user()->tokens()->delete();
+    
+    // Logout via Laravel's session
+    Auth::logout();
+    
+    // Invalidate session
+    $request->session()->invalidate();
+    $request->session()->regenerateToken();
+    
+    return response()->json(['message' => 'Logout successful']);
+}
+
     public function login(Request $request)
 {
     $credentials = $request->validate([
@@ -18,15 +33,16 @@ class AuthController extends Controller
         'password' => ['required'],
     ]);
 
-    if (! Auth::attempt($credentials)) {
+    if (!Auth::attempt($credentials)) {
         return response()->json([
             'message' => 'Invalid credentials',
         ], 401);
     }
 
-    $request->session()->regenerate(); // ← This creates/updates the session cookie
-
     $user = Auth::user();
+
+    // Create Sanctum personal access token
+    $token = $user->createToken('auth_token')->plainTextToken;
 
     return response()->json([
         'message' => 'Login successful',
@@ -34,9 +50,10 @@ class AuthController extends Controller
             'id' => $user->id,
             'name' => $user->name,
             'email' => $user->email,
-            // Add more fields if needed
+            'role' => $user->role ?? 'employee',
         ],
-    ])->withCookie(cookie('XSRF-TOKEN', csrf_token(), 0, '/', null, true, true, false, 'strict'));
+        'token' => $token,
+    ]);
 }
 
     /**
