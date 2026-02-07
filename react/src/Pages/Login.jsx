@@ -1,4 +1,5 @@
 // src/Pages/Login.jsx
+import axios from "axios";
 import React, { useState, useContext } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { IconEye, IconEyeOff } from "@tabler/icons-react";
@@ -15,33 +16,40 @@ export default function Login() {
   const { login } = useContext(AuthContext);
 
   const handleLogin = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-    setErrorMsg("");
+  e.preventDefault();
+  setLoading(true);
+  setErrorMsg("");
 
-    try {
-      const response = await api.post("/login", {
-        email,
-        password,
-      });
+  try {
+    // Use full URL or axios directly for CSRF (bypasses /api baseURL)
+    await axios.get('http://localhost:8000/sanctum/csrf-cookie', {
+      withCredentials: true,
+    });
 
-      console.log("Login success:", response.data);
+    // Now use your api instance for the actual login (which goes to /api/login)
+    const response = await api.post("/login", {
+      email,
+      password,
+    });
 
-      // Save user to localStorage AND update context state
-      const userData = response.data.user;
-      localStorage.setItem("user", JSON.stringify(userData));
-      login(userData);
+    console.log("Login success:", response.data);
+    console.log("Request headers:", api.defaults.headers.common);
 
-      navigate("/");
-    } catch (err) {
-      console.error("Login failed:", err.response?.data || err.message);
-      const msg = err.response?.data?.message || "Login failed. Check email/password.";
-      setErrorMsg(msg);
-    } finally {
-      setLoading(false);
-    }
+    const userData = response.data.user;
+    login(userData);
+    localStorage.setItem("user", JSON.stringify(userData));
+
+    navigate("/");
+  } catch (err) {
+    console.error("Login failed:", err.response?.data || err.message);
+    const msg = err.response?.data?.message || "Login failed. Check email/password.";
+    setErrorMsg(msg);
+  } finally {
+    setLoading(false);
+  }
   };
 
+  // Return JSX remains EXACTLY the same as your current code
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-white overflow-hidden relative">
       {/* Full-screen loading overlay */}

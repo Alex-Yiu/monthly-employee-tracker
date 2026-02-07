@@ -12,33 +12,32 @@ use App\Models\User;
 class AuthController extends Controller
 {
     public function login(Request $request)
-    {
-        // Validate input
-        $request->validate([
-            'email'    => 'required|email',
-            'password' => 'required',
-        ]);
+{
+    $credentials = $request->validate([
+        'email' => ['required', 'email'],
+        'password' => ['required'],
+    ]);
 
-        // Check credentials
-        if (!Auth::attempt($request->only('email', 'password'))) {
-            return response()->json([
-                'message' => 'Invalid credentials',
-            ], 401);
-        }
-
-        // Get authenticated user
-        $user = Auth::user();
-
+    if (! Auth::attempt($credentials)) {
         return response()->json([
-            'message' => 'Login successful',
-            'user'    => [
-                'id'    => $user->id,
-                'name'  => $user->name,
-                'email' => $user->email,
-                'role'  => $user->role,
-            ],
-        ]);
+            'message' => 'Invalid credentials',
+        ], 401);
     }
+
+    $request->session()->regenerate(); // ← This creates/updates the session cookie
+
+    $user = Auth::user();
+
+    return response()->json([
+        'message' => 'Login successful',
+        'user' => [
+            'id' => $user->id,
+            'name' => $user->name,
+            'email' => $user->email,
+            // Add more fields if needed
+        ],
+    ])->withCookie(cookie('XSRF-TOKEN', csrf_token(), 0, '/', null, true, true, false, 'strict'));
+}
 
     /**
      * Register a new user (signup)

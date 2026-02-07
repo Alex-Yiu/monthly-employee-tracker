@@ -45,32 +45,34 @@ export default function Dashboard() {
   const { user } = useContext(AuthContext);
   const navigate = useNavigate();
 
-  // Protect page
+  // Protect page – redirect if no user
   useEffect(() => {
     if (!user) {
+      console.log("No user found in context → redirect to login");
       navigate("/login", { replace: true });
     }
   }, [user, navigate]);
 
-  // Generate years (2020–2030, adjust range if needed)
+  // Generate years (adjust range as needed)
   const years = Array.from({ length: 11 }, (_, i) => 2020 + i);
 
-  // Fetch data for selected month/year
+  // Fetch dashboard data
   useEffect(() => {
     if (!user) return;
 
-    const fetchData = async () => {
+    const fetchDashboardData = async () => {
+      setLoading(true);
+      setError(null);
+
+      const monthStr = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}`;
+      console.log("Fetching dashboard for:", monthStr); // debug
+
       try {
-        setLoading(true);
-        setError(null);
-
-        const monthStr = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}`;
-
-        // Fetch main stats for the whole month
+        // All requests use api instance → sends cookies automatically
         const statsRes = await api.get("/dashboard/stats", { params: { month: monthStr } });
-        setStats(statsRes.data);
+        console.log("Stats response:", statsRes.data);
+        setStats(statsRes.data || {});
 
-        // Fetch detailed lists for the month
         const onLeaveNotFiledRes = await api.get("/dashboard/on-leave-not-filed", { params: { month: monthStr } });
         setOnLeaveNotFiled(onLeaveNotFiledRes.data || []);
 
@@ -86,15 +88,15 @@ export default function Dashboard() {
         const ctoRes = await api.get("/dashboard/cto", { params: { month: monthStr } });
         setCto(ctoRes.data || []);
       } catch (err) {
-        console.error("Dashboard fetch error:", err);
+        console.error("Dashboard fetch error:", err.response?.data || err.message);
         setError("Failed to load dashboard data. Please try again.");
       } finally {
         setLoading(false);
       }
     };
 
-    fetchData();
-  }, [user, selectedYear, selectedMonth]);
+    fetchDashboardData();
+  }, [user, selectedYear, selectedMonth, navigate]);
 
   if (loading) {
     return (

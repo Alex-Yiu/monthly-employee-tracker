@@ -17,6 +17,7 @@ class CalendarEntry extends Model
         'remarks',
         'color',
         'attachment_path',
+        'original_file_name',
         // original_file_name NOT included → causes issues
     ];
 
