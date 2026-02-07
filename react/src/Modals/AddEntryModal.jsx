@@ -1,4 +1,3 @@
-// src/Modals/AddEntryModal.jsx
 import React, { useState, useEffect, useRef } from "react";
 import Modal from "react-modal";
 import { format } from "date-fns";
@@ -100,7 +99,6 @@ export default function AddEntryModal({
     newEntries[index].employee_id = selectedId;
     newEntries[index].name = selectedName;
     setEntries(newEntries);
-
     const newErrors = [...errors];
     if (newErrors[index]?.name && selectedId) {
       newErrors[index].name = "";
@@ -155,7 +153,6 @@ export default function AddEntryModal({
         const res = await api.get(`/calendar-entries/${entry.id}/download`, {
           responseType: 'blob',
         });
-
         const url = window.URL.createObjectURL(new Blob([res.data]));
         const link = document.createElement('a');
         link.href = url;
@@ -262,27 +259,41 @@ export default function AddEntryModal({
 
     const selectedDateStr = selectedDate ? format(selectedDate, "yyyy-MM-dd") : null;
 
+    const statusMap = {
+      "#7F4F24": "on_duty",
+      "#016630": "cto",
+      "#E64444": "on_leave",
+      "#4196E4": "auto_offset",
+      "#FBBE80": "on_leave_not_filed",
+      "#B4A7D6": "auto_offset_not_filed",
+    };
+
     const validEntries = entries.filter(entry => entry.employee_id).map(entry => ({
       ...entry,
       date: selectedDateStr,
+      status: statusMap[entry.color] || "on_duty",  // Ensure status is sent correctly
       clear_attachment: entry.clear_attachment || false,
     }));
 
+    console.log("Submitting entries to saveEntry:", validEntries); // Debug: check what is sent
+
     if (validEntries.length > 0) {
       onSave(validEntries, editIndex);
-      setEntries([{
-        id: crypto.randomUUID(),
-        employee_id: "",
-        name: "",
-        remarks: "",
-        color: defaultColor,
-        attachment: null,
-        attachment_path: null,
-        attachment_name: null,
-        clear_attachment: false,
-      }]);
-      setErrors([]);
-      setSearchTerm("");
+      if (!entryToEdit) {
+        setEntries([{
+          id: crypto.randomUUID(),
+          employee_id: "",
+          name: "",
+          remarks: "",
+          color: defaultColor,
+          attachment: null,
+          attachment_path: null,
+          attachment_name: null,
+          clear_attachment: false,
+        }]);
+        setErrors([]);
+        setSearchTerm("");
+      }
       onClose();
     }
   };

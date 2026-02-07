@@ -47,10 +47,14 @@ class CalendarEntryController extends Controller
         return response()->json($entry, 201);
     }
 
+    /**
+     * FINAL FIXED UPDATE METHOD
+     */
     public function update(Request $request, $id)
     {
         $entry = CalendarEntry::findOrFail($id);
 
+        // Validate incoming data (all fields optional with 'sometimes')
         $validated = $request->validate([
             'employee_id' => 'sometimes|exists:employees,id',
             'date' => 'sometimes|date|date_format:Y-m-d',
@@ -62,27 +66,51 @@ class CalendarEntryController extends Controller
             'clear_attachment' => 'nullable|boolean',
         ]);
 
-        $data = $validated;
+        // Explicitly update each field if it was sent in the request
+        if ($request->has('employee_id')) {
+            $entry->employee_id = $validated['employee_id'];
+        }
+        if ($request->has('date')) {
+            $entry->date = $validated['date'];
+        }
+        if ($request->has('name')) {
+            $entry->name = $validated['name'];
+        }
+        if ($request->has('status')) {
+            $entry->status = $validated['status'];
+        }
+        if ($request->has('remarks')) {
+            $entry->remarks = $validated['remarks'] ?? null;
+        }
+        if ($request->has('color')) {
+            $entry->color = $validated['color'];
+        }
 
+        // Handle attachment upload
         if ($request->hasFile('attachment')) {
+            // Delete old file if exists
             if ($entry->attachment_path) {
                 Storage::disk('public')->delete($entry->attachment_path);
             }
             $file = $request->file('attachment');
             $path = $file->store('attachments', 'public');
-            $data['attachment_path'] = $path;
-            $data['original_file_name'] = $file->getClientOriginalName();
-        } elseif ($validated['clear_attachment'] ?? false) {
+            $entry->attachment_path = $path;
+            $entry->original_file_name = $file->getClientOriginalName();
+        }
+        // Handle attachment removal
+        elseif ($request->boolean('clear_attachment')) {
             if ($entry->attachment_path) {
                 Storage::disk('public')->delete($entry->attachment_path);
             }
-            $data['attachment_path'] = null;
-            $data['original_file_name'] = null;
+            $entry->attachment_path = null;
+            $entry->original_file_name = null;
         }
 
-        $entry->update($data);
+        // Save all changes
+        $entry->save();
 
-        return response()->json($entry);
+        // Return fresh data from database
+        return response()->json($entry->fresh());
     }
 
     public function destroy($id)

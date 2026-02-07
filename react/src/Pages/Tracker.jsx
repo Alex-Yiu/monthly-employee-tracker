@@ -119,13 +119,13 @@ export default function Tracker() {
     const dateKey = format(selectedDate, "yyyy-MM-dd");
 
     try {
-      const entriesToSend = Array.isArray(newEntriesOrEdited)
+      const entriesToProcess = Array.isArray(newEntriesOrEdited)
         ? newEntriesOrEdited
         : [newEntriesOrEdited];
 
       const savedEntries = [];
 
-      for (const entry of entriesToSend) {
+      for (const entry of entriesToProcess) {
         if (!entry.employee_id) {
           throw new Error("Employee ID is required.");
         }
@@ -156,31 +156,52 @@ export default function Tracker() {
 
         let savedEntry;
         if (editIndex !== null && entry.id) {
+          // Debug: show exactly what is being sent for edit
+          console.log("Sending PUT to update entry ID:", entry.id, {
+            color: entry.color,
+            status: statusMap[entry.color],
+            remarks: entry.remarks || "(empty)",
+            clear_attachment: entry.clear_attachment || false,
+          });
+
           const res = await api.put(`/calendar-entries/${entry.id}`, formData, {
             headers: { 'Content-Type': 'multipart/form-data' },
           });
+
+          console.log("PUT response from server:", res.data);
           savedEntry = res.data;
         } else {
+          console.log("Sending POST for new entry");
           const res = await api.post('/calendar-entries', formData, {
             headers: { 'Content-Type': 'multipart/form-data' },
           });
+          console.log("POST response:", res.data);
           savedEntry = res.data;
         }
 
         savedEntries.push(savedEntry);
       }
 
+      // Update local state - force new reference for React re-render
       setEntriesByDate(prev => {
-        const dayEntries = [...(prev[dateKey] || [])];
-        if (editIndex !== null) {
+        const newState = { ...prev };
+        const dayEntries = [...(newState[dateKey] || [])];
+
+        if (editIndex !== null && savedEntries.length === 1) {
           dayEntries[editIndex] = savedEntries[0];
         } else {
           dayEntries.push(...savedEntries);
         }
-        return { ...prev, [dateKey]: dayEntries };
+
+        newState[dateKey] = dayEntries;
+        return newState;
       });
 
-      await fetchEntries();
+      // Refresh from server after a short delay (helps with DB commit timing)
+      setTimeout(async () => {
+        await fetchEntries();
+      }, 500);
+
     } catch (err) {
       console.error("Save failed:", err);
       alert(err.response?.data?.message || err.message || "Failed to save entry.");
@@ -267,7 +288,7 @@ export default function Tracker() {
                 </button>
               </div>
 
-              {/* Custom Dropdown - white style with subtle orange */}
+              {/* Custom Dropdown - white style with subtle orange */}  
               <div className="relative min-w-55">
                 <button
                   onClick={() => setIsDropdownOpen(!isDropdownOpen)}
