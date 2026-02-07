@@ -114,101 +114,107 @@ export default function Tracker() {
     setEditIndex(null);
   };
 
-  const saveEntry = async (newEntriesOrEdited, editIndex = null) => {
-    if (!selectedDate) return;
-    const dateKey = format(selectedDate, "yyyy-MM-dd");
+ const saveEntry = async (newEntriesOrEdited, editIndex = null) => {
+  if (!selectedDate) return;
 
-    try {
-      const entriesToProcess = Array.isArray(newEntriesOrEdited)
-        ? newEntriesOrEdited
-        : [newEntriesOrEdited];
+  const dateKey = format(selectedDate, "yyyy-MM-dd");
 
-      const savedEntries = [];
+  try {
+    const entriesToProcess = Array.isArray(newEntriesOrEdited)
+      ? newEntriesOrEdited
+      : [newEntriesOrEdited];
 
-      for (const entry of entriesToProcess) {
-        if (!entry.employee_id) {
-          throw new Error("Employee ID is required.");
-        }
+    const savedEntries = [];
 
-        const statusMap = {
-          "#7F4F24": "on_duty",
-          "#016630": "cto",
-          "#E64444": "on_leave",
-          "#4196E4": "auto_offset",
-          "#FBBE80": "on_leave_not_filed",
-          "#B4A7D6": "auto_offset_not_filed",
-        };
-
-        const formData = new FormData();
-        formData.append('employee_id', entry.employee_id);
-        formData.append('date', dateKey);
-        formData.append('name', entry.name || "");
-        formData.append('remarks', entry.remarks || "");
-        formData.append('color', entry.color);
-        formData.append('status', statusMap[entry.color] || "on_duty");
-
-        if (entry.attachment) {
-          formData.append('attachment', entry.attachment);
-        }
-        if (entry.clear_attachment) {
-          formData.append('clear_attachment', '1');
-        }
-
-        let savedEntry;
-        if (editIndex !== null && entry.id) {
-          // Debug: show exactly what is being sent for edit
-          console.log("Sending PUT to update entry ID:", entry.id, {
-            color: entry.color,
-            status: statusMap[entry.color],
-            remarks: entry.remarks || "(empty)",
-            clear_attachment: entry.clear_attachment || false,
-          });
-
-          const res = await api.put(`/calendar-entries/${entry.id}`, formData, {
-            headers: { 'Content-Type': 'multipart/form-data' },
-          });
-
-          console.log("PUT response from server:", res.data);
-          savedEntry = res.data;
-        } else {
-          console.log("Sending POST for new entry");
-          const res = await api.post('/calendar-entries', formData, {
-            headers: { 'Content-Type': 'multipart/form-data' },
-          });
-          console.log("POST response:", res.data);
-          savedEntry = res.data;
-        }
-
-        savedEntries.push(savedEntry);
+    for (const entry of entriesToProcess) {
+      if (!entry.employee_id) {
+        throw new Error("Employee ID is required.");
       }
 
-      // Update local state - force new reference for React re-render
-      setEntriesByDate(prev => {
-        const newState = { ...prev };
-        const dayEntries = [...(newState[dateKey] || [])];
+      const formData = new FormData();
 
-        if (editIndex !== null && savedEntries.length === 1) {
-          dayEntries[editIndex] = savedEntries[0];
-        } else {
-          dayEntries.push(...savedEntries);
-        }
+      // ✅ REQUIRED FOR UPDATE
+      if (editIndex !== null && entry.id) {
+        formData.append("_method", "PUT");
+      }
 
-        newState[dateKey] = dayEntries;
-        return newState;
-      });
+      formData.append("employee_id", entry.employee_id);
+      formData.append("date", dateKey);
+      formData.append("name", entry.name || "");
+      formData.append("remarks", entry.remarks || "");
+      formData.append("status", entry.status);
+      formData.append("color", entry.color || "");
 
-      // Refresh from server after a short delay (helps with DB commit timing)
-      setTimeout(async () => {
-        await fetchEntries();
-      }, 500);
+      if (entry.attachment instanceof File) {
+        formData.append("attachment", entry.attachment);
+      }
 
-    } catch (err) {
-      console.error("Save failed:", err);
-      alert(err.response?.data?.message || err.message || "Failed to save entry.");
+      if (entry.clear_attachment) {
+        formData.append("clear_attachment", "1");
+      }
+
+      console.log(
+        editIndex !== null
+          ? `Updating entry ID ${entry.id}`
+          : "Creating new entry",
+        Object.fromEntries(formData)
+      );
+
+      let res;
+
+      if (editIndex !== null && entry.id) {
+        // ✅ UPDATE
+        res = await api.post(
+          `/calendar-entries/${entry.id}`,
+          formData,
+          { headers: { "Content-Type": "multipart/form-data" } }
+        );
+      } else {
+        // ✅ CREATE
+        res = await api.post(
+          "/calendar-entries",
+          formData,
+          { headers: { "Content-Type": "multipart/form-data" } }
+        );
+      }
+
+      savedEntries.push(res.data);
     }
 
-    closeModal();
-  };
+    // ✅ UPDATE LOCAL STATE
+    setEntriesByDate(prev => {
+      const newState = { ...prev };
+      const dayEntries = [...(newState[dateKey] || [])];
+
+      if (editIndex !== null && savedEntries.length === 1) {
+        dayEntries[editIndex] = savedEntries[0];
+      } else {
+        dayEntries.push(...savedEntries);
+      }
+
+      newState[dateKey] = dayEntries;
+      return newState;
+    });
+
+    // Optional refresh (safe)
+    setTimeout(fetchEntries, 300);
+
+  } catch (err) {
+    console.error("Save failed:", {
+      message: err.message,
+      response: err.response?.data,
+      status: err.response?.status,
+    });
+
+    alert(
+      err.response?.data?.message ||
+      err.message ||
+      "Failed to save entry."
+    );
+  }
+
+  closeModal();
+};
 
   const requestDelete = (dateKey, index) => {
     setDeleteTarget({ dateKey, index });

@@ -18,6 +18,7 @@ class CalendarEntry extends Model
         'color',
         'attachment_path',
         'original_file_name',
+        
         // original_file_name NOT included → causes issues
     ];
 

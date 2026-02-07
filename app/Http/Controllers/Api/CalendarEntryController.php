@@ -50,68 +50,52 @@ class CalendarEntryController extends Controller
     /**
      * FINAL FIXED UPDATE METHOD
      */
-    public function update(Request $request, $id)
-    {
-        $entry = CalendarEntry::findOrFail($id);
+   public function update(Request $request, $id)
+{
+    $entry = CalendarEntry::findOrFail($id);
 
-        // Validate incoming data (all fields optional with 'sometimes')
-        $validated = $request->validate([
-            'employee_id' => 'sometimes|exists:employees,id',
-            'date' => 'sometimes|date|date_format:Y-m-d',
-            'name' => 'nullable|string|max:255',
-            'status' => 'sometimes|in:on_leave,cto,auto_offset,on_leave_not_filed,auto_offset_not_filed,on_duty',
-            'remarks' => 'nullable|string|max:1000',
-            'color' => 'sometimes|string|max:20',
-            'attachment' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:10240',
-            'clear_attachment' => 'nullable|boolean',
-        ]);
+    Log::info('UPDATE REQUEST DATA', $request->all());
 
-        // Explicitly update each field if it was sent in the request
-        if ($request->has('employee_id')) {
-            $entry->employee_id = $validated['employee_id'];
-        }
-        if ($request->has('date')) {
-            $entry->date = $validated['date'];
-        }
-        if ($request->has('name')) {
-            $entry->name = $validated['name'];
-        }
-        if ($request->has('status')) {
-            $entry->status = $validated['status'];
-        }
-        if ($request->has('remarks')) {
-            $entry->remarks = $validated['remarks'] ?? null;
-        }
-        if ($request->has('color')) {
-            $entry->color = $validated['color'];
-        }
+    $validated = $request->validate([
+        'name' => 'sometimes|nullable|string|max:255',
+        'status' => 'sometimes|required|string',
+        'color' => 'sometimes|nullable|string',
+        'remarks' => 'sometimes|nullable|string',
+        'attachment' => 'sometimes|file|mimes:jpg,jpeg,png,pdf|max:2048',
+        'clear_attachment' => 'sometimes|boolean',
+    ]);
 
-        // Handle attachment upload
-        if ($request->hasFile('attachment')) {
-            // Delete old file if exists
-            if ($entry->attachment_path) {
-                Storage::disk('public')->delete($entry->attachment_path);
-            }
-            $file = $request->file('attachment');
-            $path = $file->store('attachments', 'public');
-            $entry->attachment_path = $path;
-            $entry->original_file_name = $file->getClientOriginalName();
-        }
-        // Handle attachment removal
-        elseif ($request->boolean('clear_attachment')) {
-            if ($entry->attachment_path) {
-                Storage::disk('public')->delete($entry->attachment_path);
-            }
-            $entry->attachment_path = null;
-            $entry->original_file_name = null;
-        }
-
-        // Save all changes
-        $entry->save();
-
-        // Return fresh data from database
-        return response()->json($entry->fresh());
+    if ($request->has('status')) {
+        $entry->status = $validated['status'];
     }
+
+    if ($request->has('color')) {
+        $entry->color = $validated['color'];
+    }
+
+    if ($request->has('remarks')) {
+        $entry->remarks = $validated['remarks'];
+    }
+
+    if ($request->boolean('clear_attachment')) {
+        if ($entry->attachment) {
+            Storage::delete($entry->attachment);
+        }
+        $entry->attachment = null;
+    }
+
+    if ($request->hasFile('attachment')) {
+        if ($entry->attachment) {
+            Storage::delete($entry->attachment);
+        }
+        $path = $request->file('attachment')->store('attachments');
+        $entry->attachment = $path;
+    }
+
+    $entry->save();
+
+    return response()->json($entry);
+}
 
     public function destroy($id)
     {
