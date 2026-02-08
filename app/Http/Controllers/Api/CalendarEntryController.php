@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Helpers\ActivityLogger;
 use App\Http\Controllers\Controller;
 use App\Models\CalendarEntry;
 use Illuminate\Http\Request;
@@ -15,12 +16,17 @@ class CalendarEntryController extends Controller
     public function index(Request $request)
     {
         $query = CalendarEntry::query();
+
         if ($request->has('month')) {
             $query->where('date', 'like', $request->month . '%');
         }
+
         return $query->get();
     }
 
+    /**
+     * CREATE ENTRY
+     */
     public function store(Request $request)
     {
         $validated = $request->validate([
@@ -38,76 +44,126 @@ class CalendarEntryController extends Controller
         if ($request->hasFile('attachment')) {
             $file = $request->file('attachment');
             $path = $file->store('attachments', 'public');
+
             $data['attachment_path'] = $path;
             $data['original_file_name'] = $file->getClientOriginalName();
         }
 
+        // ✅ CREATE ENTRY FIRST
         $entry = CalendarEntry::create($data);
+
+        // ✅ LOG AFTER ENTRY EXISTS
+        ActivityLogger::log(
+            'Admin',
+            'create',
+            "created a calendar entry for {$entry->name} on {$entry->date}",
+            $entry->id
+        );
 
         return response()->json($entry, 201);
     }
 
     /**
-     * FINAL FIXED UPDATE METHOD
+     * UPDATE ENTRY
      */
-  public function update(Request $request, $id)
-{
-    $entry = CalendarEntry::findOrFail($id);
+    public function update(Request $request, $id)
+    {
+        $entry = CalendarEntry::findOrFail($id);
 
-    Log::info('UPDATE REQUEST DATA', $request->all());
+        // Capture old values for logging
+        $oldStatus = $entry->status;
+        $oldRemarks = $entry->remarks;
+        $hadAttachment = (bool) $entry->attachment_path;
 
-    $validated = $request->validate([
-        'status' => 'sometimes|required|string',
-        'color' => 'sometimes|nullable|string',
-        'remarks' => 'sometimes|nullable|string',
-        'attachment' => 'sometimes|file|mimes:jpg,jpeg,png,pdf|max:5120',
-        'clear_attachment' => 'sometimes|boolean',
-    ]);
+        Log::info('UPDATE REQUEST DATA', $request->all());
 
-    if ($request->has('status')) {
-        $entry->status = $validated['status'];
-    }
+        $validated = $request->validate([
+            'status' => 'sometimes|required|string',
+            'color' => 'sometimes|nullable|string',
+            'remarks' => 'sometimes|nullable|string',
+            'attachment' => 'sometimes|file|mimes:jpg,jpeg,png,pdf|max:5120',
+            'clear_attachment' => 'sometimes|boolean',
+        ]);
 
-    if ($request->has('color')) {
-        $entry->color = $validated['color'];
-    }
-
-    if ($request->has('remarks')) {
-        $entry->remarks = $validated['remarks'];
-    }
-
-    // 🧹 REMOVE EXISTING FILE
-    if ($request->boolean('clear_attachment')) {
-        if ($entry->attachment_path) {
-            Storage::delete($entry->attachment_path);
+        if ($request->has('status')) {
+            $entry->status = $validated['status'];
         }
 
-        $entry->attachment_path = null;
-        $entry->original_file_name = null;
-        $entry->file_name = null;
-    }
-
-    // 📎 UPLOAD NEW FILE
-    if ($request->hasFile('attachment')) {
-        // Remove old file if exists
-        if ($entry->attachment_path) {
-            Storage::delete($entry->attachment_path);
+        if ($request->has('color')) {
+            $entry->color = $validated['color'];
         }
 
-        $file = $request->file('attachment');
+        if ($request->has('remarks')) {
+            $entry->remarks = $validated['remarks'];
+        }
 
-        $path = $file->store('attachments');
+        // 🧹 REMOVE EXISTING FILE
+        if ($request->boolean('clear_attachment')) {
+            if ($entry->attachment_path) {
+                Storage::disk('public')->delete($entry->attachment_path);
+            }
 
-        $entry->attachment_path = $path;
-        $entry->original_file_name = $file->getClientOriginalName();
-        $entry->file_name = basename($path);
+            $entry->attachment_path = null;
+            $entry->original_file_name = null;
+            $entry->file_name = null;
+
+            ActivityLogger::log(
+                'Admin',
+                'remove_attachment',
+                "removed attachment from {$entry->name}'s entry on {$entry->date}",
+                $entry->id
+            );
+        }
+
+        // 📎 UPLOAD NEW FILE
+        if ($request->hasFile('attachment')) {
+            if ($entry->attachment_path) {
+                Storage::disk('public')->delete($entry->attachment_path);
+            }
+
+            $file = $request->file('attachment');
+            $path = $file->store('attachments', 'public');
+
+            $entry->attachment_path = $path;
+            $entry->original_file_name = $file->getClientOriginalName();
+            $entry->file_name = basename($path);
+
+            ActivityLogger::log(
+                'Admin',
+                'attach_file',
+                "attached a file to {$entry->name}'s entry on {$entry->date}",
+                $entry->id
+            );
+        }
+
+        $entry->save();
+
+        // 🔄 STATUS CHANGE LOG
+        if ($oldStatus !== $entry->status) {
+            ActivityLogger::log(
+                'Admin',
+                'update_status',
+                "changed {$entry->name}'s status from **{$oldStatus}** to **{$entry->status}**",
+                $entry->id
+            );
+        }
+
+        // 📝 REMARKS CHANGE LOG
+        if ($oldRemarks !== $entry->remarks) {
+            ActivityLogger::log(
+                'Admin',
+                'update_remarks',
+                "updated remarks for {$entry->name}'s entry on {$entry->date}",
+                $entry->id
+            );
+        }
+
+        return response()->json($entry);
     }
 
-    $entry->save();
-
-    return response()->json($entry);
-}
-
+    /**
+     * DELETE ENTRY
+     */
     public function destroy($id)
     {
         $entry = CalendarEntry::findOrFail($id);
@@ -116,31 +172,42 @@ class CalendarEntryController extends Controller
             Storage::disk('public')->delete($entry->attachment_path);
         }
 
+        ActivityLogger::log(
+            'Admin',
+            'delete',
+            "deleted calendar entry of {$entry->name} on {$entry->date}",
+            $entry->id
+        );
+
         $entry->delete();
 
         return response()->json(null, 204);
     }
 
+    /**
+     * DOWNLOAD ATTACHMENT
+     */
     public function download($id)
     {
         $entry = CalendarEntry::findOrFail($id);
 
         if (!$entry->attachment_path) {
-            Log::warning("No attachment_path for entry ID {$id}");
             return response()->json(['error' => 'No attachment found'], 404);
         }
 
         $fullPath = storage_path('app/public/' . $entry->attachment_path);
 
         if (!file_exists($fullPath)) {
-            Log::error("File not found for entry {$id}", ['path' => $fullPath]);
             return response()->json(['error' => 'File not found'], 404);
         }
 
         $fileName = $entry->original_file_name ?? basename($entry->attachment_path);
 
         $response = new BinaryFileResponse($fullPath);
-        $response->setContentDisposition(ResponseHeaderBag::DISPOSITION_ATTACHMENT, $fileName);
+        $response->setContentDisposition(
+            ResponseHeaderBag::DISPOSITION_ATTACHMENT,
+            $fileName
+        );
 
         return $response;
     }

@@ -23,6 +23,7 @@ export default function Navbar() {
     return null; // Don't render navbar while auth is loading
   }
 
+  // Keep roleDisplay for display, but without "Role: " prefix
   const roleDisplay = user?.role
     ? user.role.charAt(0).toUpperCase() + user.role.slice(1)
     : "User";
@@ -76,7 +77,7 @@ export default function Navbar() {
             })}
           </nav>
 
-          {/* Profile with dynamic name/role */}
+          {/* Profile Dropdown - removed "Role: " prefix */}
           <div className="relative">
             <img
               src="/admin_profile.png"
@@ -102,7 +103,7 @@ export default function Navbar() {
                     {user?.name || "Guest"}
                   </p>
                   <p className="text-xs text-gray-500">
-                    Role: {roleDisplay}
+                    {roleDisplay} {/* ← only the role name now, no "Role:" */}
                   </p>
                 </div>
                 <button
@@ -177,7 +178,7 @@ export default function Navbar() {
                     {user?.name || "Guest"}
                   </p>
                   <p className="text-xs text-gray-500">
-                    Role: {roleDisplay}
+                    {roleDisplay} {/* ← only the role name, no "Role:" */}
                   </p>
                 </div>
               </div>

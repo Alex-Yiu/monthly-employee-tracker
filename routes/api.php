@@ -1,5 +1,5 @@
 <?php
-
+use App\Http\Controllers\Api\ActivityLogController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\DashboardController;
@@ -30,3 +30,5 @@ Route::get('/dashboard/on-leave', [DashboardController::class, 'onLeave']);
 Route::get('/dashboard/auto-offset', [DashboardController::class, 'autoOffset']);
 Route::get('/dashboard/cto', [DashboardController::class, 'cto']);
 Route::get('/dashboard/on-duty', [DashboardController::class, 'onDuty']);
+
+Route::get('/activity-logs', [ActivityLogController::class, 'index']);
