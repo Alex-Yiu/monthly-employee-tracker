@@ -3,14 +3,8 @@ import React, { useState, useContext } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { IconEye, IconEyeOff } from "@tabler/icons-react";
 import { AuthContext } from "../context/AuthContext";
+import api from "../api/axios";
 
-// Fake/mock user for development (remove this later)
-const MOCK_USER = {
-  id: 1,
-  name: "Michael Overly",
-  email: "admin@example.com",
-  role: "admin", // or "employee"
-};
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -21,21 +15,32 @@ export default function Login() {
   const navigate = useNavigate();
   const { login } = useContext(AuthContext);
 
-  const handleLogin = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-    setErrorMsg("");
+ const handleLogin = async (e) => {
+  e.preventDefault();
+  setLoading(true);
+  setErrorMsg("");
 
-    // Simulate successful login (for development only)
-    setTimeout(() => {
-      console.log("Dev mode: Auto-login with mock user");
-      login(MOCK_USER);
-      localStorage.setItem("user", JSON.stringify(MOCK_USER));
+  try {
+    const res = await api.post("/login", {
+      email,
+      password,
+    });
 
-      navigate("/"); // or "/dashboard" if your route is different
-      setLoading(false);
-    }, 800); // fake delay
-  };
+    const { user, token } = res.data;
+
+    localStorage.setItem("token", token);
+    localStorage.setItem("user", JSON.stringify(user));
+
+    login(user, token); // AuthContext
+    navigate("/dashboard");
+  } catch (err) {
+    setErrorMsg(
+      err.response?.data?.message || "Invalid email or password"
+    );
+  } finally {
+    setLoading(false);
+  }
+};
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-white overflow-hidden relative">

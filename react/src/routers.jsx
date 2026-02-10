@@ -1,53 +1,68 @@
 // src/routers.jsx
 import React from "react";
-import { createBrowserRouter, Navigate } from "react-router-dom"; // ← ADD Navigate here
+import { createBrowserRouter, Navigate } from "react-router-dom";
+
 import Dashboard from "./Pages/dashboard";
 import Tracker from "./Pages/Tracker";
 import Logs from "./Pages/Logs";
 import Login from "./Pages/Login";
 import SignUp from "./Pages/SignUp";
 import ForgotPass from "./Pages/forgotpass";
+
 import PrivateRoute from "./components/PrivateRoute";
 
 const router = createBrowserRouter([
-  // Public routes (no protection)
+  /* =========================
+     PUBLIC ROUTES
+     ========================= */
+
   {
     path: "/login",
-    element: <Login />
+    element: <Login />,
   },
   {
     path: "/signup",
-    element: <SignUp />
+    element: <SignUp />,
   },
   {
     path: "/forgot-password",
-    element: <ForgotPass />
+    element: <ForgotPass />,
   },
 
-  // Protected routes
+  /* =========================
+     PROTECTED ROUTES
+     ========================= */
+
   {
     element: <PrivateRoute />,
     children: [
       {
         path: "/",
-        element: <Dashboard />
+        element: <Navigate to="/dashboard" replace />,
+      },
+      {
+        path: "/dashboard",
+        element: <Dashboard />,
       },
       {
         path: "/tracker",
-        element: <Tracker />
+        element: <Tracker />,
       },
       {
         path: "/logs",
-        element: <Logs />
-      }
-    ]
+        element: <Logs />,
+      },
+    ],
   },
 
-  // Catch-all redirect to login
+  /* =========================
+     FALLBACK
+     ========================= */
+
   {
     path: "*",
-    element: <Navigate to="/login" replace />
-  }
+    element: <Navigate to="/login" replace />,
+  },
 ]);
 
 export default router;

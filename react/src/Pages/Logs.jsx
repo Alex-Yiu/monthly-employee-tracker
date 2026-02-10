@@ -1,5 +1,6 @@
 // src/Pages/Logs.jsx
-import React, { useEffect, useState } from "react";
+import React, { useState, useEffect, useContext } from "react";
+import { AuthContext } from "../context/AuthContext";
 import Navbar from "../Components/Navbar";
 import {
   IconPencil,
@@ -29,6 +30,14 @@ export default function Logs() {
       console.error("Failed to fetch logs:", err);
     }
   };
+
+  const { user } = useContext(AuthContext);
+
+useEffect(() => {
+  if (user?.role !== "admin") {
+    navigate("/dashboard");
+  }
+}, []);
 
   // Group logs by date
   const groupedLogs = () => {

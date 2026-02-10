@@ -1,5 +1,6 @@
 // src/context/AuthContext.jsx
 import React, { createContext, useState, useEffect } from "react";
+import api from "../api/axios";
 
 export const AuthContext = createContext();
 
@@ -7,45 +8,41 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  // Load user from localStorage on refresh
   useEffect(() => {
     const storedUser = localStorage.getItem("user");
+
     if (storedUser) {
       try {
-        const parsedUser = JSON.parse(storedUser);
-        console.log("Rehydrated user from storage:", parsedUser); // debug
-        setUser(parsedUser);
-      } catch (e) {
-        console.error("Failed to parse stored user:", e);
-        localStorage.removeItem("user"); // Clean invalid data
+        setUser(JSON.parse(storedUser));
+      } catch {
+        localStorage.removeItem("user");
+        localStorage.removeItem("token");
       }
-    } else {
-      console.log("No user found in localStorage");
     }
+
     setLoading(false);
   }, []);
 
-  const login = (userData) => {
-    console.log("Logging in user:", userData);
+  // LOGIN
+  const login = (userData, token) => {
     localStorage.setItem("user", JSON.stringify(userData));
+    localStorage.setItem("token", token);
     setUser(userData);
   };
 
-  const logout = () => {
-    console.log("Logging out user");
+  // LOGOUT
+  const logout = async () => {
+    try {
+      await api.post("/logout");
+    } catch (e) {
+      // ignore backend error
+    }
+
     localStorage.removeItem("user");
-    // If you add token later, also remove it here:
-    // localStorage.removeItem("token");
+    localStorage.removeItem("token");
     setUser(null);
   };
-
-  // Helper: Check if user is logged in
-  const isAuthenticated = !!user;
-
-  // Helper: Check if user is admin
-  const isAdmin = user?.role === "admin";
-
-  // Helper: Check if user is employee
-  const isEmployee = user?.role === "employee" || !user?.role;
 
   return (
     <AuthContext.Provider
@@ -54,9 +51,9 @@ export const AuthProvider = ({ children }) => {
         login,
         logout,
         loading,
-        isAuthenticated,
-        isAdmin,
-        isEmployee,
+        isAuthenticated: !!user,
+        isAdmin: user?.role === "admin",
+        isEmployee: user?.role === "employee",
       }}
     >
       {children}
