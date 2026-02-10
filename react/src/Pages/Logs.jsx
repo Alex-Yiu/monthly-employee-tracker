@@ -1,6 +1,6 @@
 // src/Pages/Logs.jsx
-import React, { useState, useEffect, useContext } from "react";
-import { AuthContext } from "../context/AuthContext";
+import React, { useEffect, useState, useContext } from "react";
+import { useNavigate } from "react-router-dom";
 import Navbar from "../Components/Navbar";
 import {
   IconPencil,
@@ -10,6 +10,7 @@ import {
   IconChevronRight,
 } from "@tabler/icons-react";
 import api from "../api/axios";
+import { AuthContext } from "../context/AuthContext";
 
 export default function Logs() {
   const [logs, setLogs] = useState([]);
@@ -17,9 +18,21 @@ export default function Logs() {
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState({});
 
+  const { isAdmin } = useContext(AuthContext);
+  const navigate = useNavigate();
+
+  // Redirect non-admins away from /logs
   useEffect(() => {
-    fetchLogs(page);
-  }, [page]);
+    if (!isAdmin) {
+      navigate("/", { replace: true });
+    }
+  }, [isAdmin, navigate]);
+
+  useEffect(() => {
+    if (isAdmin) {
+      fetchLogs(page);
+    }
+  }, [page, isAdmin]);
 
   const fetchLogs = async (pageNumber) => {
     try {
@@ -30,14 +43,6 @@ export default function Logs() {
       console.error("Failed to fetch logs:", err);
     }
   };
-
-  const { user } = useContext(AuthContext);
-
-useEffect(() => {
-  if (user?.role !== "admin") {
-    navigate("/dashboard");
-  }
-}, []);
 
   // Group logs by date
   const groupedLogs = () => {

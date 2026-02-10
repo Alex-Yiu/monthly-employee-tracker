@@ -1,5 +1,5 @@
 // src/Pages/Tracker.jsx
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useContext } from "react";
 import Navbar from "../Components/Navbar";
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, isSameMonth } from "date-fns";
 import AddEntryModal from "../Modals/AddEntryModal";
@@ -11,6 +11,7 @@ import {
   IconFilter,
 } from "@tabler/icons-react";
 import api from "../api/axios";
+import { AuthContext } from "../context/AuthContext";
 
 const STATUS_OPTIONS = [
   { label: "On duty", color: "#7F4F24", value: "on_duty" },
@@ -40,6 +41,9 @@ export default function Tracker() {
 
   const [filterStatus, setFilterStatus] = useState("all");
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+
+  // Get admin status from context
+  const { isAdmin } = useContext(AuthContext);
 
   useEffect(() => {
     const fetchEmployees = async () => {
@@ -100,7 +104,9 @@ export default function Tracker() {
 
   const isCurrentMonthToday = isSameMonth(currentMonth, today);
 
+  // Only admins can open modal to add/edit
   const openModal = (date, entry = null, index = null) => {
+    if (!isAdmin) return; // ← Prevents modal for employees
     setSelectedDate(date);
     setEntryToEdit(entry);
     setEditIndex(index);
@@ -114,114 +120,116 @@ export default function Tracker() {
     setEditIndex(null);
   };
 
- const saveEntry = async (newEntriesOrEdited, editIndex = null) => {
-  if (!selectedDate) return;
+  // Backend save logic - unchanged
+  const saveEntry = async (newEntriesOrEdited, editIndex = null) => {
+    if (!isAdmin) return; // ← Safety check
 
-  const dateKey = format(selectedDate, "yyyy-MM-dd");
+    if (!selectedDate) return;
 
-  try {
-    const entriesToProcess = Array.isArray(newEntriesOrEdited)
-      ? newEntriesOrEdited
-      : [newEntriesOrEdited];
+    const dateKey = format(selectedDate, "yyyy-MM-dd");
 
-    const savedEntries = [];
+    try {
+      const entriesToProcess = Array.isArray(newEntriesOrEdited)
+        ? newEntriesOrEdited
+        : [newEntriesOrEdited];
 
-    for (const entry of entriesToProcess) {
-      if (!entry.employee_id) {
-        throw new Error("Employee ID is required.");
+      const savedEntries = [];
+
+      for (const entry of entriesToProcess) {
+        if (!entry.employee_id) {
+          throw new Error("Employee ID is required.");
+        }
+
+        const formData = new FormData();
+
+        if (editIndex !== null && entry.id) {
+          formData.append("_method", "PUT");
+        }
+
+        formData.append("employee_id", entry.employee_id);
+        formData.append("date", dateKey);
+        formData.append("name", entry.name || "");
+        formData.append("remarks", entry.remarks || "");
+        formData.append("status", entry.status);
+        formData.append("color", entry.color || "");
+
+        if (entry.attachment instanceof File) {
+          formData.append("attachment", entry.attachment);
+        }
+
+        if (entry.clear_attachment) {
+          formData.append("clear_attachment", "1");
+        }
+
+        console.log(
+          editIndex !== null
+            ? `Updating entry ID ${entry.id}`
+            : "Creating new entry",
+          Object.fromEntries(formData)
+        );
+
+        let res;
+
+        if (editIndex !== null && entry.id) {
+          res = await api.post(
+            `/calendar-entries/${entry.id}`,
+            formData,
+            { headers: { "Content-Type": "multipart/form-data" } }
+          );
+        } else {
+          res = await api.post(
+            "/calendar-entries",
+            formData,
+            { headers: { "Content-Type": "multipart/form-data" } }
+          );
+        }
+
+        savedEntries.push(res.data);
       }
 
-      const formData = new FormData();
+      setEntriesByDate(prev => {
+        const newState = { ...prev };
+        const dayEntries = [...(newState[dateKey] || [])];
 
-      // ✅ REQUIRED FOR UPDATE
-      if (editIndex !== null && entry.id) {
-        formData.append("_method", "PUT");
-      }
+        if (editIndex !== null && savedEntries.length === 1) {
+          dayEntries[editIndex] = savedEntries[0];
+        } else {
+          dayEntries.push(...savedEntries);
+        }
 
-      formData.append("employee_id", entry.employee_id);
-      formData.append("date", dateKey);
-      formData.append("name", entry.name || "");
-      formData.append("remarks", entry.remarks || "");
-      formData.append("status", entry.status);
-      formData.append("color", entry.color || "");
+        newState[dateKey] = dayEntries;
+        return newState;
+      });
 
-      if (entry.attachment instanceof File) {
-        formData.append("attachment", entry.attachment);
-      }
+      setTimeout(fetchEntries, 300);
 
-      if (entry.clear_attachment) {
-        formData.append("clear_attachment", "1");
-      }
+    } catch (err) {
+      console.error("Save failed:", {
+        message: err.message,
+        response: err.response?.data,
+        status: err.response?.status,
+      });
 
-      console.log(
-        editIndex !== null
-          ? `Updating entry ID ${entry.id}`
-          : "Creating new entry",
-        Object.fromEntries(formData)
+      alert(
+        err.response?.data?.message ||
+        err.message ||
+        "Failed to save entry."
       );
-
-      let res;
-
-      if (editIndex !== null && entry.id) {
-        // ✅ UPDATE
-        res = await api.post(
-          `/calendar-entries/${entry.id}`,
-          formData,
-          { headers: { "Content-Type": "multipart/form-data" } }
-        );
-      } else {
-        // ✅ CREATE
-        res = await api.post(
-          "/calendar-entries",
-          formData,
-          { headers: { "Content-Type": "multipart/form-data" } }
-        );
-      }
-
-      savedEntries.push(res.data);
     }
 
-    // ✅ UPDATE LOCAL STATE
-    setEntriesByDate(prev => {
-      const newState = { ...prev };
-      const dayEntries = [...(newState[dateKey] || [])];
+    closeModal();
+  };
 
-      if (editIndex !== null && savedEntries.length === 1) {
-        dayEntries[editIndex] = savedEntries[0];
-      } else {
-        dayEntries.push(...savedEntries);
-      }
-
-      newState[dateKey] = dayEntries;
-      return newState;
-    });
-
-    // Optional refresh (safe)
-    setTimeout(fetchEntries, 300);
-
-  } catch (err) {
-    console.error("Save failed:", {
-      message: err.message,
-      response: err.response?.data,
-      status: err.response?.status,
-    });
-
-    alert(
-      err.response?.data?.message ||
-      err.message ||
-      "Failed to save entry."
-    );
-  }
-
-  closeModal();
-};
-
+  // Only admins can delete
   const requestDelete = (dateKey, index) => {
+    if (!isAdmin) return;
     setDeleteTarget({ dateKey, index });
     setIsConfirmOpen(true);
   };
 
   const confirmDelete = async () => {
+    if (!isAdmin) return;
+
     if (!deleteTarget) return;
     const { dateKey, index } = deleteTarget;
     const entry = entriesByDate[dateKey]?.[index];
@@ -294,7 +302,7 @@ export default function Tracker() {
                 </button>
               </div>
 
-              {/* Custom Dropdown - white style with subtle orange */}  
+              {/* Filter Dropdown - visible to everyone */}
               <div className="relative min-w-55">
                 <button
                   onClick={() => setIsDropdownOpen(!isDropdownOpen)}
@@ -321,7 +329,6 @@ export default function Tracker() {
                   </svg>
                 </button>
 
-                {/* Dropdown Panel - white, full list, no scrollbar */}
                 {isDropdownOpen && (
                   <>
                     <div 
@@ -389,9 +396,11 @@ export default function Tracker() {
                     date={day}
                     entries={dayEntries}
                     filterStatus={filterStatus}
-                    onClick={() => openModal(day)}
-                    onDelete={(index) => requestDelete(dateKey, index)}
-                    onEdit={(entry, index) => openModal(day, entry, index)}
+                    // Make cell non-interactive for employees (no onClick)
+                    onClick={isAdmin ? () => openModal(day) : undefined}
+                    // Hide edit/delete icons for employees
+                    onDelete={isAdmin ? (index) => requestDelete(dateKey, index) : undefined}
+                    onEdit={isAdmin ? (entry, index) => openModal(day, entry, index) : undefined}
                   />
                 );
               })}
@@ -399,29 +408,34 @@ export default function Tracker() {
           </div>
         </div>
 
-        <AddEntryModal
-          isOpen={isModalOpen}
-          onClose={closeModal}
-          onSave={saveEntry}
-          selectedDate={selectedDate}
-          entryToEdit={entryToEdit}
-          editIndex={editIndex}
-          employees={employees}
-        />
+        {/* Modals only shown for admins */}
+        {isAdmin && (
+          <AddEntryModal
+            isOpen={isModalOpen}
+            onClose={closeModal}
+            onSave={saveEntry}
+            selectedDate={selectedDate}
+            entryToEdit={entryToEdit}
+            editIndex={editIndex}
+            employees={employees}
+          />
+        )}
 
-        <ConfirmationModal
-          isOpen={isConfirmOpen}
-          onClose={() => {
-            setIsConfirmOpen(false);
-            setDeleteTarget(null);
-          }}
-          onConfirm={confirmDelete}
-          title="Remove Employee Entry"
-          message="Are you sure you want to remove this entry? This action cannot be undone."
-          confirmText="Remove"
-          cancelText="Cancel"
-          confirmButtonClass="bg-red-600 hover:bg-red-700"
-        />
+        {isAdmin && (
+          <ConfirmationModal
+            isOpen={isConfirmOpen}
+            onClose={() => {
+              setIsConfirmOpen(false);
+              setDeleteTarget(null);
+            }}
+            onConfirm={confirmDelete}
+            title="Remove Employee Entry"
+            message="Are you sure you want to remove this entry? This action cannot be undone."
+            confirmText="Remove"
+            cancelText="Cancel"
+            confirmButtonClass="bg-red-600 hover:bg-red-700"
+          />
+        )}
       </div>
     </>
   );

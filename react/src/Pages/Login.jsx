@@ -129,7 +129,7 @@ export default function Login() {
             {/* Error Message */}
             {errorMsg && (
               <p className="text-red-600 text-sm text-center font-medium">{errorMsg}</p>
-            )}
+            )} 
 
             {/* Forgot Password */}
             <div className="flex justify-end -mt-2">

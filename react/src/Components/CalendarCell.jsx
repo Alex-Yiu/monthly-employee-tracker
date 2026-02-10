@@ -8,9 +8,32 @@ export default function CalendarCell({ date, entries = [], filterStatus = "all",
   const today = new Date();
   const isCurrentDay = format(date, "yyyy-MM-dd") === format(today, "yyyy-MM-dd");
 
+  const handleCellClick = () => {
+    // Only trigger if onClick is provided (admin mode)
+    if (typeof onClick === "function") {
+      onClick();
+    }
+  };
+
+  const handleEditClick = (entry, index, e) => {
+    e.stopPropagation();
+    // Only trigger if onEdit is a function (admin mode)
+    if (typeof onEdit === "function") {
+      onEdit(entry, index);
+    }
+  };
+
+  const handleDeleteClick = (index, e) => {
+    e.stopPropagation();
+    // Only trigger if onDelete is a function (admin mode)
+    if (typeof onDelete === "function") {
+      onDelete(index);
+    }
+  };
+
   return (
     <div
-      onClick={onClick}
+      onClick={handleCellClick}
       className={`
         border-b border-r border-gray-100 min-h-35 p-2 cursor-pointer
         hover:bg-gray-50 transition-colors
@@ -23,16 +46,12 @@ export default function CalendarCell({ date, entries = [], filterStatus = "all",
 
       <div className="mt-1 space-y-1">
         {entries.map((entry, index) => {
-          // Determine if this entry matches the filter
           const isMatching = filterStatus === "all" || entry.status === filterStatus;
 
           return (
             <div
               key={entry.id || index}
-              onClick={(e) => {
-                e.stopPropagation();
-                onEdit(entry, index);
-              }}
+              onClick={(e) => handleEditClick(entry, index, e)}
               className={`
                 relative flex items-center gap-2 px-2.5 py-1.5 rounded text-white text-sm truncate cursor-pointer
                 transition-all duration-200
@@ -48,23 +67,23 @@ export default function CalendarCell({ date, entries = [], filterStatus = "all",
 
               <span className="truncate flex-1">{entry.name}</span>
 
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onDelete(index);
-                }}
-                className={`
-                  text-white hover:text-red-200
-                  text-xl font-bold leading-none
-                  w-6 h-6 flex items-center justify-center
-                  rounded-full hover:bg-red-500/30
-                  transition-all duration-150
-                  cursor-pointer
-                `}
-                title="Remove entry"
-              >
-                ×
-              </button>
+              {/* Only show delete button if onDelete is available (admin) */}
+              {typeof onDelete === "function" && (
+                <button
+                  onClick={(e) => handleDeleteClick(index, e)}
+                  className={`
+                    text-white hover:text-red-200
+                    text-xl font-bold leading-none
+                    w-6 h-6 flex items-center justify-center
+                    rounded-full hover:bg-red-500/30
+                    transition-all duration-150
+                    cursor-pointer
+                  `}
+                  title="Remove entry"
+                >
+                  ×
+                </button>
+              )}
             </div>
           );
         })}
