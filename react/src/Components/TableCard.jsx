@@ -7,24 +7,23 @@ export default function TableCard({ title, icon: Icon = IconFilesOff, data = [],
   // Icon background & tint color logic (solid 100% opacity)
   let iconBg = "bg-gray-100";
   let iconColor = "text-gray-700";
-
   if (title.includes("On leave (Not filed)")) {
-    iconBg = "bg-[#FBBE80]";      // solid orange-peach
-    iconColor = "text-white";     // black for contrast on light color
+    iconBg = "bg-[#FBBE80]";
+    iconColor = "text-white";
   } else if (title.includes("Auto-offset (Not filed)")) {
-    iconBg = "bg-[#B4A7D6]";      // solid light purple
-    iconColor = "text-white";     // black for contrast
+    iconBg = "bg-[#B4A7D6]";
+    iconColor = "text-white";
   } else if (title === "On leave") {
-    iconBg = "bg-[#E64444]";      // solid red
+    iconBg = "bg-[#E64444]";
     iconColor = "text-white";
   } else if (title === "Auto-Offset") {
-    iconBg = "bg-[#4196E4]";      // solid blue
+    iconBg = "bg-[#4196E4]";
     iconColor = "text-white";
   } else if (title === "CTO") {
-    iconBg = "bg-[#016630]";      // solid green
+    iconBg = "bg-[#016630]";
     iconColor = "text-white";
   } else if (title === "On duty") {
-    iconBg = "bg-[#7F4F24]";      // solid brown
+    iconBg = "bg-[#7F4F24]";
     iconColor = "text-white";
   }
 
@@ -37,7 +36,7 @@ export default function TableCard({ title, icon: Icon = IconFilesOff, data = [],
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-      {/* Header - no color, original gray */}
+      {/* Header */}
       <div className="flex items-center justify-between px-5 py-4 bg-gray-50 border-b border-gray-200">
         <div className="flex items-center gap-3">
           <div className={`w-8 h-8 flex items-center justify-center rounded-lg ${iconBg}`}>
@@ -83,7 +82,17 @@ export default function TableCard({ title, icon: Icon = IconFilesOff, data = [],
                 let rowBgClass = "";
                 let textClass = "text-gray-900";
 
-                if (isWarningTable) {
+                // Highlight only for CTO table - more noticeable but still subtle
+                if (title === "CTO") {
+                  if (row.total >= 5) {
+                    rowBgClass = "bg-red-100/80";       // stronger light red
+                    textClass = "text-red-800 font-semibold";
+                  } else if (row.total === 4) {
+                    rowBgClass = "bg-amber-100/80";     // stronger light amber/yellow warning
+                    textClass = "text-amber-800 font-semibold";
+                  }
+                } else if (isWarningTable) {
+                  // Original warning logic for other tables
                   if (row.total >= 5) {
                     rowBgClass = "bg-red-50";
                     textClass = "text-red-700";
@@ -119,7 +128,7 @@ export default function TableCard({ title, icon: Icon = IconFilesOff, data = [],
             <p className="text-lg font-medium">No data yet</p>
             <p className="mt-2 text-sm">
               No entries found for this category
-              {selectedDate && ` on ${format(selectedDate, "MMMM d, yyyy")}`}.
+              {selectedDate && ` on ${format(selectedDate, "MMMM d, yyyy")}`}
             </p>
           </div>
         )}
