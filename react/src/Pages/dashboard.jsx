@@ -23,7 +23,7 @@ const MONTHS = [
 export default function Dashboard() {
   const today = new Date();
   const [selectedYear, setSelectedYear] = useState(today.getFullYear());
-  const [selectedMonth, setSelectedMonth] = useState(today.getMonth() + 1); // 1-12
+  const [selectedMonth, setSelectedMonth] = useState(today.getMonth() + 1);
 
   const [showYearDropdown, setShowYearDropdown] = useState(false);
   const [showMonthDropdown, setShowMonthDropdown] = useState(false);
@@ -56,7 +56,6 @@ export default function Dashboard() {
   // Protect page
   useEffect(() => {
     if (!isAuthenticated) {
-      console.log("No user found → redirect to login");
       navigate("/login", { replace: true });
     }
   }, [isAuthenticated, navigate]);
@@ -76,10 +75,9 @@ export default function Dashboard() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Years range - feel free to adjust
   const years = Array.from({ length: 11 }, (_, i) => 2020 + i);
 
-  // Fetch data when year or month changes
+  // Fetch ALL dashboard data in ONE call
   useEffect(() => {
     if (!isAuthenticated) return;
 
@@ -87,29 +85,19 @@ export default function Dashboard() {
       setLoading(true);
       setError(null);
       const monthStr = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}`;
-      console.log("Fetching dashboard for:", monthStr);
 
       try {
-        const statsRes = await api.get("/dashboard/stats", { params: { month: monthStr } });
-        setStats(statsRes.data || {});
+        const res = await api.get("/dashboard/all", { params: { month: monthStr } });
 
-        const onLeaveNotFiledRes = await api.get("/dashboard/on-leave-not-filed", { params: { month: monthStr } });
-        setOnLeaveNotFiled(onLeaveNotFiledRes.data || []);
+        const data = res.data;
 
-        const autoOffsetNotFiledRes = await api.get("/dashboard/auto-offset-not-filed", { params: { month: monthStr } });
-        setAutoOffsetNotFiled(autoOffsetNotFiledRes.data || []);
-
-        const onLeaveRes = await api.get("/dashboard/on-leave", { params: { month: monthStr } });
-        setOnLeave(onLeaveRes.data || []);
-
-        const autoOffsetRes = await api.get("/dashboard/auto-offset", { params: { month: monthStr } });
-        setAutoOffset(autoOffsetRes.data || []);
-
-        const ctoRes = await api.get("/dashboard/cto", { params: { month: monthStr } });
-        setCto(ctoRes.data || []);
-
-        const onDutyRes = await api.get("/dashboard/on-duty", { params: { month: monthStr } });
-        setOnDuty(onDutyRes.data || []);
+        setStats(data.stats || {});
+        setOnLeaveNotFiled(data.on_leave_not_filed || []);
+        setAutoOffsetNotFiled(data.auto_offset_not_filed || []);
+        setOnLeave(data.on_leave || []);
+        setAutoOffset(data.auto_offset || []);
+        setCto(data.cto || []);
+        setOnDuty(data.on_duty || []);
       } catch (err) {
         console.error("Dashboard fetch error:", err.response?.data || err.message);
         setError("Failed to load dashboard data. Please try again.");

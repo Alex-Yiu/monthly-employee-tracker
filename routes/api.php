@@ -30,3 +30,5 @@ Route::get('/dashboard/cto', [DashboardController::class, 'cto']);
 Route::get('/dashboard/on-duty', [DashboardController::class, 'onDuty']);
 
 Route::get('/activity-logs', [ActivityLogController::class, 'index']);
+
+Route::get('/dashboard/all', [DashboardController::class, 'all']);
