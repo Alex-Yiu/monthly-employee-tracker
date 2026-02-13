@@ -17,11 +17,10 @@ export default function Logs() {
   const [expanded, setExpanded] = useState(true);
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState({});
-
   const { isAdmin } = useContext(AuthContext);
   const navigate = useNavigate();
 
-  // Redirect non-admins away from /logs
+  // Redirect non-admins
   useEffect(() => {
     if (!isAdmin) {
       navigate("/", { replace: true });
@@ -49,38 +48,47 @@ export default function Logs() {
     const today = [];
     const yesterday = [];
     const older = [];
-
     logs.forEach((log) => {
       const created = new Date(log.created_at);
       const now = new Date();
       const diffDays =
         (now.setHours(0, 0, 0, 0) - created.setHours(0, 0, 0, 0)) /
         (1000 * 60 * 60 * 24);
-
       if (diffDays === 0) today.push(log);
       else if (diffDays === 1) yesterday.push(log);
       else older.push(log);
     });
-
     return { today, yesterday, older };
   };
 
-  // Clean and render full readable action with employee name
+  // Clean action text — remove the redundant date part
   const renderAction = (log) => {
     if (log.action !== "update_status") {
-      return log.description.replace(/\*\*/g, "").replace(/_/g, " ").trim();
+      // For non-status changes (e.g. file attached), clean description and remove date if present
+      let clean = log.description
+        .replace(/\*\*/g, "")
+        .replace(/_/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+      // Remove common date patterns like "on 2026-02-16 00:00:00"
+      clean = clean.replace(/\s*on\s*\d{4}-\d{2}-\d{2}\s*\d{2}:\d{2}:\d{2}/gi, "").trim();
+
+      return clean;
     }
 
+    // For status change: keep the colored from/to
     let cleanDesc = log.description
       .replace(/\*\*/g, "")
       .replace(/_/g, " ")
       .replace(/\s+/g, " ")
       .trim();
 
-    // Extract employee name, from, to
+    // Remove date part if it exists
+    cleanDesc = cleanDesc.replace(/\s*on\s*\d{4}-\d{2}-\d{2}\s*\d{2}:\d{2}:\d{2}/gi, "").trim();
+
     const employeeMatch = cleanDesc.match(/changed\s+(.+?)\s+(?:status\s+)?from/i);
     const employeeName = employeeMatch ? employeeMatch[1].trim() : "Unknown";
-
     const statusMatch = cleanDesc.match(/from\s+(.+?)\s+to\s+(.+)/i);
     const fromStatus = statusMatch ? statusMatch[1].trim() : "Unknown";
     const toStatus = statusMatch ? statusMatch[2].trim() : "Unknown";
@@ -122,7 +130,6 @@ export default function Logs() {
             <IconPencil size={18} className="text-[#F28920]" stroke={2} />
           </div>
         </div>
-
         <div className="flex-1 min-w-0">
           <div className="flex items-baseline gap-2 flex-wrap">
             <span className="font-semibold text-gray-900">{log.actor}</span>
@@ -130,8 +137,7 @@ export default function Logs() {
           </div>
         </div>
       </div>
-
-      {/* Timestamp on the right */}
+      {/* Timestamp on the right - this is kept */}
       <div className="shrink-0 text-xs text-gray-500 whitespace-nowrap">
         {new Date(log.created_at).toLocaleString("en-US", {
           month: "short",
@@ -160,12 +166,10 @@ export default function Logs() {
         <IconChevronLeft size={16} />
         Previous
       </button>
-
       <span className="text-sm text-gray-600">
         Page <span className="font-semibold text-gray-900">{pagination.current_page}</span> of{" "}
         {pagination.last_page}
       </span>
-
       <button
         disabled={!pagination.next_page_url}
         onClick={() => setPage(page + 1)}
@@ -185,7 +189,6 @@ export default function Logs() {
   return (
     <>
       <Navbar />
-
       <div className="min-h-screen bg-gray-50/70 pt-24 px-4 pb-12">
         <div className="max-w-5xl mx-auto">
           <div className="bg-white rounded-2xl shadow-xl border border-gray-200/80 overflow-hidden">
@@ -195,7 +198,6 @@ export default function Logs() {
                 <div className="w-3 h-3 rounded-full bg-[#F28920]" />
                 Activity Logs
               </h1>
-
               <button
                 onClick={() => setExpanded(!expanded)}
                 className="p-2 rounded-full hover:bg-gray-100 transition-colors"
@@ -210,24 +212,24 @@ export default function Logs() {
 
             {expanded && (
               <div className="divide-y divide-gray-100">
-                <SectionHeader title="Today" count={today.length} />
+                <SectionHeader title="TODAY" count={today.length} />
                 {today.map((log) => (
                   <LogItem key={log.id} log={log} />
                 ))}
 
-                <SectionHeader title="Yesterday" count={yesterday.length} />
+                <SectionHeader title="YESTERDAY" count={yesterday.length} />
                 {yesterday.map((log) => (
                   <LogItem key={log.id} log={log} />
                 ))}
 
-                <SectionHeader title="Older" count={older.length} />
+                <SectionHeader title="OLDER" count={older.length} />
                 {older.map((log) => (
                   <LogItem key={log.id} log={log} />
                 ))}
 
                 {logs.length === 0 && (
                   <div className="px-6 py-12 text-center text-gray-500 italic">
-                    No activity logs found for this period.
+                    No activity logs found.
                   </div>
                 )}
               </div>
