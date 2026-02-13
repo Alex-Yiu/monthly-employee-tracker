@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import Modal from "react-modal";
 import { format } from "date-fns";
-import { IconEdit, IconSearch, IconDownload, IconTrash, IconPhoto } from "@tabler/icons-react";
+import { IconEdit, IconSearch, IconDownload, IconTrash } from "@tabler/icons-react";
 import api from "../api/axios";
 
 Modal.setAppElement("#root");
@@ -156,18 +156,14 @@ export default function AddEntryModal({
         const url = window.URL.createObjectURL(new Blob([res.data]));
         const link = document.createElement('a');
         link.href = url;
-        link.setAttribute('download', entry.attachment_name || 'attachment');
+        link.setAttribute('download', entry.original_file_name || entry.attachment_name || 'attachment');
         document.body.appendChild(link);
         link.click();
         link.remove();
         window.URL.revokeObjectURL(url);
       } catch (err) {
         console.error("Download failed:", err);
-        if (err.response?.status === 401 || err.response?.status === 403) {
-          alert("Session expired or unauthorized. Please log in again.");
-        } else {
-          alert("Failed to download attachment.");
-        }
+        alert("Failed to download attachment.");
       }
     } else if (entry.attachment) {
       const url = URL.createObjectURL(entry.attachment);
@@ -188,13 +184,30 @@ export default function AddEntryModal({
   };
 
   const getPreviewUrl = (entry) => {
-    if (entry.attachment_path && isImage(entry.attachment_path)) {
+    // Saved file from backend
+    if (entry.attachment_path && isImage(entry.original_file_name || entry.attachment_path)) {
       return `/storage/${entry.attachment_path}`;
     }
+    // New file being uploaded
     if (entry.attachment && isImage(entry.attachment.name)) {
       return URL.createObjectURL(entry.attachment);
     }
     return null;
+  };
+
+  const getAttachmentIcon = (entry) => {
+    const fileName = entry.original_file_name || entry.attachment_name || entry.attachment_path || "";
+    if (!fileName) return "/pdf_file.svg";
+
+    let name = fileName;
+    if (name.includes('/')) name = name.split('/').pop();
+
+    const lower = name.toLowerCase();
+
+    if (lower.endsWith('.pdf')) return "/pdf_file.svg";
+    if (lower.endsWith('.png') || lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return "/pn_file.svg";
+
+    return "/pdf_file.svg";
   };
 
   const handleRemoveEntry = (index) => {
@@ -271,11 +284,11 @@ export default function AddEntryModal({
     const validEntries = entries.filter(entry => entry.employee_id).map(entry => ({
       ...entry,
       date: selectedDateStr,
-      status: statusMap[entry.color] || "on_duty",  // Ensure status is sent correctly
+      status: statusMap[entry.color] || "on_duty",
       clear_attachment: entry.clear_attachment || false,
     }));
 
-    console.log("Submitting entries to saveEntry:", validEntries); // Debug: check what is sent
+    console.log("Submitting entries to saveEntry:", validEntries);
 
     if (validEntries.length > 0) {
       onSave(validEntries, editIndex);
@@ -298,15 +311,12 @@ export default function AddEntryModal({
     }
   };
 
-  const getAttachmentIcon = (fileName) => {
-    if (!fileName) return "/pdf_file.svg";
-    const lower = fileName.toLowerCase();
-    if (lower.endsWith('.pdf')) return "/pdf_file.svg";
-    if (lower.endsWith('.png') || lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return "/pn_file.svg";
-    return "/pdf_file.svg";
-  };
-
-  const filteredEmployees = employees.filter(emp =>
+  // Filter employees - exclude any suspicious entries (safety net)
+  const filteredEmployees = employees.filter(emp => 
+    emp.id && 
+    emp.name && 
+    emp.name.trim() !== "" && 
+    !emp.name.toLowerCase().includes("extra") && 
     emp.name.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
@@ -334,7 +344,6 @@ export default function AddEntryModal({
               {entryToEdit ? (isEditMode ? "Edit" : "View") : "Add"} entry for{" "}
               {selectedDate ? format(selectedDate, "MMM d, yyyy") : ""}
             </h2>
-
             {entryToEdit && !isEditMode && (
               <button
                 onClick={() => setIsEditMode(true)}
@@ -453,8 +462,8 @@ export default function AddEntryModal({
                               px-5 py-2 text-sm font-medium text-white rounded-full shadow-sm
                               transition-all duration-200 cursor-pointer min-w-40
                               ${isEditMode ? "" : "opacity-70 cursor-not-allowed"}
-                              ${isSelected 
-                                ? "ring-2 ring-offset-2 ring-black scale-105 border-2 border-white" 
+                              ${isSelected
+                                ? "ring-2 ring-offset-2 ring-black scale-105 border-2 border-white"
                                 : "hover:scale-105 hover:ring-2 hover:ring-[#F28920]/50"}
                             `}
                             style={{ backgroundColor: option.color }}
@@ -481,6 +490,10 @@ export default function AddEntryModal({
                                   src={getPreviewUrl(entry)}
                                   alt="Preview"
                                   className="w-full h-full object-cover rounded-md"
+                                  onError={(e) => {
+                                    e.target.src = getAttachmentIcon(entry.attachment_name || entry.attachment_path);
+                                    e.target.className = "w-full h-full";
+                                  }}
                                 />
                               ) : (
                                 <img
@@ -492,7 +505,7 @@ export default function AddEntryModal({
                             </div>
                             <div className="min-w-0">
                               <p className="text-base font-medium text-gray-900 truncate">
-                                {entry.attachment_name || (entry.attachment_path ? entry.attachment_path.split('/').pop() : '')}
+                                {entry.original_file_name || entry.attachment_name || (entry.attachment_path ? entry.attachment_path.split('/').pop() : '')}
                               </p>
                               <p className="text-sm text-gray-500 mt-1">
                                 {entry.attachment ? 'New file (not saved yet)' : 'Saved file'}
@@ -660,11 +673,3 @@ export default function AddEntryModal({
     </>
   );
 }
-
-const getAttachmentIcon = (fileName) => {
-  if (!fileName) return "/pdf_file.svg";
-  const lower = fileName.toLowerCase();
-  if (lower.endsWith('.pdf')) return "/pdf_file.svg";
-  if (lower.endsWith('.png') || lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return "/pn_file.svg";
-  return "/pdf_file.svg";
-};

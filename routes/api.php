@@ -8,7 +8,7 @@ use App\Http\Controllers\Api\CalendarEntryController;
 
 // Auth
 Route::post('/login', [AuthController::class, 'login']);
-Route::post('/register', [AuthController::class, 'register']);
+Route::post('/register', [AuthController::class, 'register']);  
 
 // Employees
 Route::get('/employees', [EmployeeController::class, 'index']);

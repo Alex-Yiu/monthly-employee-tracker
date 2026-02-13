@@ -1,4 +1,3 @@
-// src/Pages/Tracker.jsx
 import React, { useState, useEffect, useContext } from "react";
 import Navbar from "../Components/Navbar";
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, isSameMonth } from "date-fns";
@@ -38,18 +37,21 @@ export default function Tracker() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
-
   const [filterStatus, setFilterStatus] = useState("all");
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
-  // Get admin status from context
   const { isAdmin } = useContext(AuthContext);
 
   useEffect(() => {
     const fetchEmployees = async () => {
       try {
         const res = await api.get("/employees");
-        setEmployees(res.data);
+        console.log("RAW EMPLOYEES FROM API:", res.data); // ← Debug: see exactly what comes from backend
+        // Optional safety filter: remove any suspicious entries
+        const cleanEmployees = res.data.filter(emp => 
+          emp.id && emp.name && !emp.name.toLowerCase().includes("extra")
+        );
+        setEmployees(cleanEmployees);
       } catch (err) {
         console.error("Failed to fetch employees:", err);
       }
@@ -62,7 +64,6 @@ export default function Tracker() {
       const monthStr = format(currentMonth, "yyyy-MM");
       const res = await api.get(`/calendar-entries?month=${monthStr}`);
       console.log(`Fetched entries for ${monthStr}:`, res.data);
-
       const normalized = {};
       if (Array.isArray(res.data)) {
         res.data.forEach(entry => {
@@ -86,7 +87,6 @@ export default function Tracker() {
   const monthStart = startOfMonth(currentMonth);
   const monthEnd = endOfMonth(currentMonth);
   const days = eachDayOfInterval({ start: monthStart, end: monthEnd });
-
   const firstDayWeekday = getDay(monthStart);
   const emptyCells = Array(firstDayWeekday).fill(null);
 
@@ -104,9 +104,8 @@ export default function Tracker() {
 
   const isCurrentMonthToday = isSameMonth(currentMonth, today);
 
-  // Only admins can open modal to add/edit
   const openModal = (date, entry = null, index = null) => {
-    if (!isAdmin) return; // ← Prevents modal for employees
+    if (!isAdmin) return;
     setSelectedDate(date);
     setEntryToEdit(entry);
     setEditIndex(index);
@@ -120,19 +119,15 @@ export default function Tracker() {
     setEditIndex(null);
   };
 
-  // Backend save logic - unchanged
   const saveEntry = async (newEntriesOrEdited, editIndex = null) => {
-    if (!isAdmin) return; // ← Safety check
-
+    if (!isAdmin) return;
     if (!selectedDate) return;
-
     const dateKey = format(selectedDate, "yyyy-MM-dd");
 
     try {
       const entriesToProcess = Array.isArray(newEntriesOrEdited)
         ? newEntriesOrEdited
         : [newEntriesOrEdited];
-
       const savedEntries = [];
 
       for (const entry of entriesToProcess) {
@@ -141,7 +136,6 @@ export default function Tracker() {
         }
 
         const formData = new FormData();
-
         if (editIndex !== null && entry.id) {
           formData.append("_method", "PUT");
         }
@@ -152,36 +146,27 @@ export default function Tracker() {
         formData.append("remarks", entry.remarks || "");
         formData.append("status", entry.status);
         formData.append("color", entry.color || "");
-
         if (entry.attachment instanceof File) {
           formData.append("attachment", entry.attachment);
         }
-
         if (entry.clear_attachment) {
           formData.append("clear_attachment", "1");
         }
 
         console.log(
-          editIndex !== null
-            ? `Updating entry ID ${entry.id}`
-            : "Creating new entry",
+          editIndex !== null ? `Updating entry ID ${entry.id}` : "Creating new entry",
           Object.fromEntries(formData)
         );
 
         let res;
-
         if (editIndex !== null && entry.id) {
-          res = await api.post(
-            `/calendar-entries/${entry.id}`,
-            formData,
-            { headers: { "Content-Type": "multipart/form-data" } }
-          );
+          res = await api.post(`/calendar-entries/${entry.id}`, formData, {
+            headers: { "Content-Type": "multipart/form-data" },
+          });
         } else {
-          res = await api.post(
-            "/calendar-entries",
-            formData,
-            { headers: { "Content-Type": "multipart/form-data" } }
-          );
+          res = await api.post("/calendar-entries", formData, {
+            headers: { "Content-Type": "multipart/form-data" },
+          });
         }
 
         savedEntries.push(res.data);
@@ -190,37 +175,28 @@ export default function Tracker() {
       setEntriesByDate(prev => {
         const newState = { ...prev };
         const dayEntries = [...(newState[dateKey] || [])];
-
         if (editIndex !== null && savedEntries.length === 1) {
           dayEntries[editIndex] = savedEntries[0];
         } else {
           dayEntries.push(...savedEntries);
         }
-
         newState[dateKey] = dayEntries;
         return newState;
       });
 
       setTimeout(fetchEntries, 300);
-
     } catch (err) {
       console.error("Save failed:", {
         message: err.message,
         response: err.response?.data,
         status: err.response?.status,
       });
-
-      alert(
-        err.response?.data?.message ||
-        err.message ||
-        "Failed to save entry."
-      );
+      alert(err.response?.data?.message || err.message || "Failed to save entry.");
     }
 
     closeModal();
   };
 
-  // Only admins can delete
   const requestDelete = (dateKey, index) => {
     if (!isAdmin) return;
     setDeleteTarget({ dateKey, index });
@@ -229,8 +205,8 @@ export default function Tracker() {
 
   const confirmDelete = async () => {
     if (!isAdmin) return;
-
     if (!deleteTarget) return;
+
     const { dateKey, index } = deleteTarget;
     const entry = entriesByDate[dateKey]?.[index];
 
@@ -256,7 +232,6 @@ export default function Tracker() {
     });
 
     await fetchEntries();
-
     setIsConfirmOpen(false);
     setDeleteTarget(null);
   };
@@ -279,7 +254,6 @@ export default function Tracker() {
               >
                 Today
               </button>
-
               <div className="flex items-center gap-3 sm:gap-5">
                 <button
                   onClick={handlePrevMonth}
@@ -288,11 +262,9 @@ export default function Tracker() {
                 >
                   <IconChevronLeft size={24} stroke={2} />
                 </button>
-
                 <h1 className="text-xl sm:text-2xl font-bold text-gray-900 px-6 py-2 rounded-md bg-gray-50">
                   {MONTHS[currentMonth.getMonth()]} {currentMonth.getFullYear()}
                 </h1>
-
                 <button
                   onClick={handleNextMonth}
                   className="p-2.5 rounded-md hover:bg-gray-100 text-gray-700 transition-colors focus:outline-none focus:ring-2 focus:ring-[#F28920]/40"
@@ -302,7 +274,7 @@ export default function Tracker() {
                 </button>
               </div>
 
-              {/* Filter Dropdown - visible to everyone */}
+              {/* Filter Dropdown */}
               <div className="relative min-w-55">
                 <button
                   onClick={() => setIsDropdownOpen(!isDropdownOpen)}
@@ -319,10 +291,10 @@ export default function Tracker() {
                     <IconFilter size={18} className="text-[#F28920]" />
                     <span>{filterStatus === "all" ? "All Statuses" : STATUS_OPTIONS.find(opt => opt.value === filterStatus)?.label || "All Statuses"}</span>
                   </div>
-                  <svg 
+                  <svg
                     className={`w-4 h-4 text-gray-600 transition-transform ${isDropdownOpen ? "rotate-180" : ""}`}
-                    fill="none" 
-                    stroke="currentColor" 
+                    fill="none"
+                    stroke="currentColor"
                     viewBox="0 0 24 24"
                   >
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
@@ -331,11 +303,7 @@ export default function Tracker() {
 
                 {isDropdownOpen && (
                   <>
-                    <div 
-                      className="fixed inset-0 z-40" 
-                      onClick={() => setIsDropdownOpen(false)} 
-                    />
-
+                    <div className="fixed inset-0 z-40" onClick={() => setIsDropdownOpen(false)} />
                     <div className="absolute right-0 mt-1 w-full bg-white border border-gray-300 rounded-md shadow-lg z-50">
                       <div className="py-1">
                         <button
@@ -350,7 +318,6 @@ export default function Tracker() {
                           All Statuses
                           {filterStatus === "all" && <span className="text-[#F28920]">✓</span>}
                         </button>
-
                         {STATUS_OPTIONS.map(opt => (
                           <button
                             key={opt.value}
@@ -385,20 +352,16 @@ export default function Tracker() {
               {emptyCells.map((_, i) => (
                 <div key={`empty-${i}`} className="border-b border-r border-gray-100 min-h-36" />
               ))}
-
               {days.map(day => {
                 const dateKey = format(day, "yyyy-MM-dd");
                 const dayEntries = entriesByDate[dateKey] || [];
-
                 return (
                   <CalendarCell
                     key={dateKey}
                     date={day}
                     entries={dayEntries}
                     filterStatus={filterStatus}
-                    // Make cell non-interactive for employees (no onClick)
                     onClick={isAdmin ? () => openModal(day) : undefined}
-                    // Hide edit/delete icons for employees
                     onDelete={isAdmin ? (index) => requestDelete(dateKey, index) : undefined}
                     onEdit={isAdmin ? (entry, index) => openModal(day, entry, index) : undefined}
                   />
@@ -408,7 +371,6 @@ export default function Tracker() {
           </div>
         </div>
 
-        {/* Modals only shown for admins */}
         {isAdmin && (
           <AddEntryModal
             isOpen={isModalOpen}
