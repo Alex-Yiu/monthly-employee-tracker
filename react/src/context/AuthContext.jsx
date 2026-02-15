@@ -31,6 +31,15 @@ export const AuthProvider = ({ children }) => {
     setUser(userData);
   };
 
+  // ✅ UPDATE USER (for profile photo update / name update etc.)
+  const updateUser = (patch) => {
+    setUser((prev) => {
+      const updated = { ...prev, ...patch };
+      localStorage.setItem("user", JSON.stringify(updated));
+      return updated;
+    });
+  };
+
   // LOGOUT
   const logout = async () => {
     try {
@@ -49,6 +58,7 @@ export const AuthProvider = ({ children }) => {
       value={{
         user,
         login,
+        updateUser, // ✅ added
         logout,
         loading,
         isAuthenticated: !!user,

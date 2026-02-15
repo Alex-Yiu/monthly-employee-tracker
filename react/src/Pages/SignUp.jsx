@@ -1,9 +1,8 @@
 // src/Pages/SignUp.jsx
-import React, { useState } from "react";
+import React, { useState, useContext } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { IconEye, IconEyeOff } from "@tabler/icons-react";
 import api from "../api/axios";
-import { useContext } from "react";
 import { AuthContext } from "../context/AuthContext";
 
 export default function SignUp() {
@@ -104,7 +103,9 @@ export default function SignUp() {
     }
 
     if (strength !== "Strong") {
-      setErrorMsg("Please use a strong password (at least 10 characters, upper/lowercase, numbers, symbols)");
+      setErrorMsg(
+        "Please use a strong password (at least 10 characters, upper/lowercase, numbers, symbols)"
+      );
       setLoading(false);
       return;
     }
@@ -117,34 +118,51 @@ export default function SignUp() {
         password_confirmation: confirmPassword,
       });
 
-      console.log("Signup success:", response.data);
+      // ✅ Your updated AuthController now returns { token, user }
+      const token = response.data?.token;
+      const rawUser = response.data?.user;
 
-      // Auto-login: ensure full user object (including role)
+      if (!token || !rawUser) {
+        // Safety fallback if backend response isn't what we expect
+        throw new Error("Missing token/user in register response. Check API response.");
+      }
+
+      // ✅ ensure full user object (including role fallback)
       const userData = {
-        ...response.data.user,
-        role: response.data.user.role || "employee" // safety fallback
+        ...rawUser,
+        role: rawUser.role || "employee",
       };
 
-      // Save to localStorage + update context immediately
-      localStorage.setItem("user", JSON.stringify(userData));
-      login(userData);
+      // ✅ IMPORTANT: store BOTH user + token via AuthContext
+      // (AuthContext.login(userData, token) saves to localStorage + state)
+      login(userData, token);
 
       // Show success message
       setSuccessMsg("Account created successfully! Logging you in...");
 
-      // Delay redirect slightly to allow context re-render
+      // Delay redirect slightly
       setTimeout(() => {
         navigate("/");
-      }, 2500); // 2.5 seconds — gives Navbar time to show role
+      }, 2500);
     } catch (err) {
       console.error("Signup failed:", err.response?.data || err.message);
+
       let msg = "Signup failed. Please try again.";
+
+      // If we threw our own error above
+      if (err instanceof Error && !err.response) {
+        msg = err.message;
+      }
+
       if (err.response?.data?.errors) {
         const errors = err.response.data.errors;
         if (errors.email) msg = errors.email[0];
         else if (errors.password) msg = errors.password[0];
         else if (errors.fullName) msg = errors.fullName[0];
+      } else if (err.response?.data?.message) {
+        msg = err.response.data.message;
       }
+
       setErrorMsg(msg);
     } finally {
       setLoading(false);
@@ -174,11 +192,7 @@ export default function SignUp() {
             max-w-lg text-center font-medium
           "
         >
-          <img
-            src="/check.svg"
-            alt="Success"
-            className="w-7 h-7"
-          />
+          <img src="/check.svg" alt="Success" className="w-7 h-7" />
           <p>{successMsg}</p>
         </div>
       )}
@@ -197,9 +211,7 @@ export default function SignUp() {
               <h2 className="text-lg md:text-xl font-bold text-gray-900">
                 Employee Monthly Tracker
               </h2>
-              <p className="text-xs text-gray-600">
-                Office Of Civil Defense
-              </p>
+              <p className="text-xs text-gray-600">Office Of Civil Defense</p>
             </div>
           </div>
         </div>

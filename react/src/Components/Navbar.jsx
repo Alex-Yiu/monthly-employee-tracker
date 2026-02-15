@@ -3,30 +3,33 @@ import React, { useState, useContext } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { IconMenu2, IconX, IconLogout } from "@tabler/icons-react";
 import { AuthContext } from "../context/AuthContext";
-import LogoutModal from "../Modals/LogoutModal"; // ← New import
+import LogoutModal from "../Modals/LogoutModal";
 
 export default function Navbar() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
-  const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false); // ← New state for modal
+  const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
   const navigate = useNavigate();
   const { user, logout, loading, isAdmin } = useContext(AuthContext);
 
   const handleLogoutConfirm = () => {
-    logout(); // ← Calls your existing logout() with API + localStorage clear
+    logout();
     setIsProfileOpen(false);
     setIsMobileMenuOpen(false);
     setIsLogoutModalOpen(false);
-    navigate("/login");
   };
 
   const openLogoutModal = () => {
     setIsLogoutModalOpen(true);
   };
 
-  if (loading) {
-    return null;
-  }
+  const goToProfile = () => {
+    navigate("/profile");
+    setIsProfileOpen(false);
+    setIsMobileMenuOpen(false);
+  };
+
+  if (loading) return null;
 
   const roleDisplay = user?.role
     ? user.role.charAt(0).toUpperCase() + user.role.slice(1)
@@ -38,20 +41,14 @@ export default function Navbar() {
     { path: "/logs", label: "Activity Logs", adminOnly: true },
   ];
 
+  const profileImgSrc = user?.profile_photo_url || "/admin_profile.png";
+
   return (
     <>
       <header className="fixed top-0 left-0 right-0 z-50 bg-white border-b border-gray-200 shadow-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between">
-          {/* Logo + Title */}
-          <NavLink
-            to="/"
-            className="flex items-center gap-3 hover:opacity-90 transition-opacity"
-          >
-            <img
-              src="/ocd_logo.svg"
-              alt="OCD Logo"
-              className="h-10 w-10 object-contain"
-            />
+          <NavLink to="/" className="flex items-center gap-3 hover:opacity-90 transition-opacity">
+            <img src="/ocd_logo.svg" alt="OCD Logo" className="h-10 w-10 object-contain" />
             <div className="flex flex-col">
               <h1 className="text-base font-semibold text-gray-900 leading-tight">
                 Employee Monthly Tracker
@@ -60,7 +57,6 @@ export default function Navbar() {
             </div>
           </NavLink>
 
-          {/* Desktop Nav + Profile */}
           <div className="hidden md:flex items-center gap-8 justify-end">
             <nav className="flex items-center gap-6">
               {navItems.map((item) => {
@@ -74,11 +70,7 @@ export default function Navbar() {
                   >
                     {({ isActive }) => (
                       <>
-                        <span
-                          className={`${
-                            isActive ? "text-[#F28920]" : "group-hover:text-[#F28920]"
-                          }`}
-                        >
+                        <span className={`${isActive ? "text-[#F28920]" : "group-hover:text-[#F28920]"}`}>
                           {item.label}
                         </span>
                         <span
@@ -92,18 +84,19 @@ export default function Navbar() {
               })}
             </nav>
 
-            {/* Profile Dropdown */}
             <div className="relative">
-              <img
-                src="/admin_profile.png"
-                alt="Profile"
-                className="
-                  h-9 w-9 rounded-full object-cover border-2 border-gray-200 shadow-sm
-                  cursor-pointer transition-all duration-300
-                  hover:scale-110 hover:shadow-lg hover:ring-2 hover:ring-[#F28920]/50
-                "
-                onClick={() => setIsProfileOpen(!isProfileOpen)}
-              />
+              <button onClick={() => setIsProfileOpen(!isProfileOpen)} className="focus:outline-none">
+                <img
+                  src={profileImgSrc}
+                  alt="Profile"
+                  className="
+                    h-9 w-9 rounded-full object-cover border-2 border-gray-200 shadow-sm
+                    transition-all duration-300
+                    hover:scale-110 hover:shadow-lg hover:ring-2 hover:ring-[#F28920]/50
+                    cursor-pointer
+                  "
+                />
+              </button>
 
               {isProfileOpen && (
                 <div
@@ -113,19 +106,24 @@ export default function Navbar() {
                     animate-in fade-in zoom-in-95 duration-200 origin-top-right
                   "
                 >
-                  <div className="px-5 py-3 border-b border-gray-100">
-                    <p className="text-sm font-medium text-gray-900">
-                      {user?.name || "Guest"}
-                    </p>
-                    <p className="text-xs text-gray-500">
-                      {roleDisplay}
-                    </p>
-                  </div>
                   <button
-                    onClick={openLogoutModal} // ← Opens custom modal instead of confirm
+                    onClick={goToProfile}
+                    className="
+                      w-full text-left px-5 py-3 text-sm
+                      text-gray-900 hover:bg-gray-50 transition-colors duration-200
+                      cursor-pointer
+                    "
+                  >
+                    <p className="font-medium">{user?.name || "Guest"}</p>
+                    <p className="text-xs text-gray-500">{roleDisplay}</p>
+                  </button>
+
+                  <button
+                    onClick={openLogoutModal}
                     className="
                       w-full flex items-center gap-3 px-5 py-3 text-sm
                       text-red-600 hover:bg-red-50 transition-colors duration-200
+                      cursor-pointer
                     "
                   >
                     <IconLogout size={18} stroke={2} />
@@ -136,7 +134,6 @@ export default function Navbar() {
             </div>
           </div>
 
-          {/* Mobile Hamburger */}
           <button
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
             className="md:hidden text-gray-700 hover:text-[#F28920] focus:outline-none transition-colors"
@@ -146,7 +143,6 @@ export default function Navbar() {
           </button>
         </div>
 
-        {/* Mobile Menu */}
         {isMobileMenuOpen && (
           <div className="md:hidden bg-white border-t border-gray-200 shadow-lg animate-in slide-in-from-top duration-300">
             <div className="px-4 py-6 space-y-6">
@@ -163,11 +159,7 @@ export default function Navbar() {
                     >
                       {({ isActive }) => (
                         <>
-                          <span
-                            className={`${
-                              isActive ? "text-[#F28920]" : "group-hover:text-[#F28920]"
-                            }`}
-                          >
+                          <span className={`${isActive ? "text-[#F28920]" : "group-hover:text-[#F28920]"}`}>
                             {item.label}
                           </span>
                           <span
@@ -181,29 +173,26 @@ export default function Navbar() {
                 })}
               </nav>
 
-              {/* Mobile Profile + Logout */}
               <div className="flex flex-col gap-5 pt-5 border-t border-gray-200">
                 <div className="flex items-center gap-3">
                   <img
-                    src="/admin_profile.png"
+                    src={profileImgSrc}
                     alt="Profile"
                     className="h-10 w-10 rounded-full object-cover border-2 border-gray-200 shadow-sm"
                   />
                   <div>
-                    <p className="text-sm font-medium text-gray-900">
-                      {user?.name || "Guest"}
-                    </p>
-                    <p className="text-xs text-gray-500">
-                      {roleDisplay}
-                    </p>
+                    <p className="text-sm font-medium text-gray-900">{user?.name || "Guest"}</p>
+                    <p className="text-xs text-gray-500">{roleDisplay}</p>
                   </div>
                 </div>
+
                 <button
-                  onClick={openLogoutModal} // ← Opens custom modal
+                  onClick={openLogoutModal}
                   className="
                     flex items-center justify-center gap-2 px-5 py-3
                     bg-red-50 text-red-700 font-medium rounded-lg
                     hover:bg-red-100 transition-all duration-300
+                    cursor-pointer
                   "
                 >
                   <IconLogout size={18} stroke={2} />
@@ -215,7 +204,6 @@ export default function Navbar() {
         )}
       </header>
 
-      {/* Custom Logout Modal */}
       <LogoutModal
         isOpen={isLogoutModalOpen}
         onClose={() => setIsLogoutModalOpen(false)}

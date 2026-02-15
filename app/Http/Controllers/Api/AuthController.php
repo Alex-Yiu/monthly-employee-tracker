@@ -13,9 +13,8 @@ class AuthController extends Controller
     /**
      * LOGIN (TOKEN-BASED)
      */
-    public function login(Request $request)
+   public function login(Request $request)
 {
-    // 1. Validate input
     $validator = Validator::make($request->all(), [
         'email'    => 'required|email',
         'password' => 'required|string',
@@ -28,36 +27,25 @@ class AuthController extends Controller
         ], 422);
     }
 
-    // 2. Find user
     $user = User::where('email', trim($request->email))->first();
 
-    if (!$user) {
-        return response()->json([
-            'message' => 'Invalid email or password',
-        ], 401);
+    if (!$user || !Hash::check($request->password, $user->password)) {
+        return response()->json(['message' => 'Invalid email or password'], 401);
     }
 
-    // 3. Check password
-    if (!Hash::check($request->password, $user->password)) {
-        return response()->json([
-            'message' => 'Invalid email or password',
-        ], 401);
-    }
-
-    // 4. Delete old tokens (optional but recommended)
     $user->tokens()->delete();
-
-    // 5. Create new token
     $token = $user->createToken('auth_token')->plainTextToken;
 
-    // 6. Return response (React-friendly)
     return response()->json([
         'token' => $token,
         'user'  => [
-            'id'    => $user->id,
-            'name'  => $user->name,
+            'id' => $user->id,
+            'name' => $user->name,
             'email' => $user->email,
-            'role'  => $user->role ?? 'employee',
+            'role' => $user->role ?? 'employee',
+            'position' => $user->position,
+            'unit' => $user->unit,
+            'profile_photo_url' => $user->profile_photo_url,
         ],
     ], 200);
 }
@@ -77,7 +65,7 @@ class AuthController extends Controller
     /**
      * REGISTER
      */
-    public function register(Request $request)
+            public function register(Request $request)
     {
         $validator = Validator::make($request->all(), [
             'fullName' => 'required|string|max:255',
@@ -97,16 +85,25 @@ class AuthController extends Controller
             'email'    => trim($request->email),
             'password' => Hash::make($request->password),
             'role'     => 'employee',
+            'position' => null,
+            'unit'     => null,
         ]);
 
+        // ✅ CREATE TOKEN JUST LIKE LOGIN
+        $token = $user->createToken('auth_token')->plainTextToken;
+
         return response()->json([
-            'message' => 'Account created successfully',
-            'user'    => [
-                'id'    => $user->id,
-                'name'  => $user->name,
+            'token' => $token, // ⭐ VERY IMPORTANT
+            'user'  => [
+                'id' => $user->id,
+                'name' => $user->name,
                 'email' => $user->email,
-                'role'  => $user->role,
+                'role' => $user->role ?? 'employee',
+                'position' => $user->position,
+                'unit' => $user->unit,
+                'profile_photo_url' => $user->profile_photo_url,
             ],
         ], 201);
     }
+
 }
