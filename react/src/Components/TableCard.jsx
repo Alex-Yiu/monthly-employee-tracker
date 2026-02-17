@@ -386,5 +386,5 @@ export default function TableCard({
         )}
       </div>
     </div>
-  );
+  )
 }

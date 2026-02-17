@@ -1,5 +1,5 @@
 // src/Components/Navbar.jsx
-import React, { useState, useContext } from "react";
+import React, { useState, useContext, useEffect } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { IconMenu2, IconX, IconLogout } from "@tabler/icons-react";
 import { AuthContext } from "../context/AuthContext";
@@ -9,8 +9,21 @@ export default function Navbar() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
+
+  // ✅ glassy effect on scroll
+  const [isScrolled, setIsScrolled] = useState(false);
+
   const navigate = useNavigate();
   const { user, logout, loading, isAdmin } = useContext(AuthContext);
+
+  useEffect(() => {
+    const onScroll = () => {
+      setIsScrolled(window.scrollY > 8);
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   const handleLogoutConfirm = () => {
     logout();
@@ -45,7 +58,15 @@ export default function Navbar() {
 
   return (
     <>
-      <header className="fixed top-0 left-0 right-0 z-50 bg-white border-b border-gray-200 shadow-md">
+      <header
+        className={`
+          fixed top-0 left-0 right-0 z-50
+          transition-all duration-300 ease-out
+          ${isScrolled
+            ? "bg-white/70 backdrop-blur-xl border-b border-white/40 shadow-[0_8px_30px_rgba(0,0,0,0.08)]"
+            : "bg-white border-b border-gray-200 shadow-md"}
+        `}
+      >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between">
           <NavLink to="/" className="flex items-center gap-3 hover:opacity-90 transition-opacity">
             <img src="/ocd_logo.svg" alt="OCD Logo" className="h-10 w-10 object-contain" />
@@ -144,7 +165,12 @@ export default function Navbar() {
         </div>
 
         {isMobileMenuOpen && (
-          <div className="md:hidden bg-white border-t border-gray-200 shadow-lg animate-in slide-in-from-top duration-300">
+          <div
+            className={`
+              md:hidden border-t shadow-lg animate-in slide-in-from-top duration-300
+              ${isScrolled ? "bg-white/75 backdrop-blur-xl border-white/40" : "bg-white border-gray-200"}
+            `}
+          >
             <div className="px-4 py-6 space-y-6">
               <nav className="flex flex-col gap-5">
                 {navItems.map((item) => {

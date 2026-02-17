@@ -10,15 +10,40 @@ class DashboardController extends Controller
 {
     public function all(Request $request)
     {
-        $month = $request->query('month', now()->format('Y-m'));
+        // ✅ supports either:
+        // - ?month=YYYY-MM (old)
+        // - ?months[]=YYYY-MM&months[]=YYYY-MM (new)
+        $months = $request->query('months', null);
+        $singleMonth = $request->query('month', now()->format('Y-m'));
 
-        if (!preg_match('/^\d{4}-\d{2}$/', $month)) {
-            return response()->json(['error' => 'Invalid month format. Use YYYY-MM'], 400);
+        // Normalize months
+        if (is_string($months)) {
+            $months = [$months];
         }
 
+        if (!is_array($months) || count($months) === 0) {
+            $months = [$singleMonth];
+        }
+
+        // ✅ validate all months
+        foreach ($months as $m) {
+            if (!preg_match('/^\d{4}-\d{2}$/', $m)) {
+                return response()->json(['error' => 'Invalid month format. Use YYYY-MM'], 400);
+            }
+        }
+
+        // ✅ reusable month filter (OR where like)
+        $applyMonthFilter = function ($query) use ($months) {
+            return $query->where(function ($q) use ($months) {
+                foreach ($months as $m) {
+                    $q->orWhere('date', 'like', $m . '%');
+                }
+            });
+        };
+
         try {
-            $baseQuery = DB::table('calendar_entries')
-                ->where('date', 'like', $month . '%');
+            $baseQuery = DB::table('calendar_entries');
+            $applyMonthFilter($baseQuery);
 
             // ✅ Stats (CTO overall = CTO + Auto-offset)
             $stats = $baseQuery->clone()
@@ -32,29 +57,30 @@ class DashboardController extends Controller
                 ')
                 ->first();
 
-            // ✅ Non-leave cards (support single OR multiple statuses)
-            $groupedTotals = function ($statuses) use ($month) {
+            // ✅ grouped totals can accept single or multiple statuses
+            $groupedTotals = function ($statuses) use ($applyMonthFilter) {
                 $statuses = is_array($statuses) ? $statuses : [$statuses];
 
-                return DB::table('calendar_entries')
+                $q = DB::table('calendar_entries')
                     ->join('employees', 'calendar_entries.employee_id', '=', 'employees.id')
-                    ->where('calendar_entries.date', 'like', $month . '%')
-                    ->whereIn('calendar_entries.status', $statuses)
                     ->select(
                         'calendar_entries.employee_id',
                         'employees.name',
                         DB::raw('COUNT(*) as total')
-                    )
+                    );
+
+                $applyMonthFilter($q);
+
+                return $q->whereIn('calendar_entries.status', $statuses)
                     ->groupBy('calendar_entries.employee_id', 'employees.name')
                     ->orderByDesc('total')
                     ->get();
             };
 
-            // ✅ Leave cards with latest + entries history
-            $leaveGroupedWithHistory = function ($status) use ($month) {
-                $rows = DB::table('calendar_entries')
+            // ✅ Leave cards with latest + history
+            $leaveGroupedWithHistory = function ($status) use ($applyMonthFilter) {
+                $q = DB::table('calendar_entries')
                     ->join('employees', 'calendar_entries.employee_id', '=', 'employees.id')
-                    ->where('calendar_entries.date', 'like', $month . '%')
                     ->where('calendar_entries.status', $status)
                     ->select(
                         'calendar_entries.employee_id',
@@ -66,8 +92,11 @@ class DashboardController extends Controller
                         'calendar_entries.attachment_path'
                     )
                     ->orderBy('calendar_entries.employee_id')
-                    ->orderByDesc('calendar_entries.date')
-                    ->get();
+                    ->orderByDesc('calendar_entries.date');
+
+                $applyMonthFilter($q);
+
+                $rows = $q->get();
 
                 $grouped = [];
 
@@ -125,6 +154,9 @@ class DashboardController extends Controller
                 'auto_offset' => $autoOffset,
                 'cto' => $cto,
                 'on_duty' => $onDuty,
+
+                // Optional: helpful for frontend label/debug
+                'months' => $months,
             ]);
         } catch (\Exception $e) {
             \Log::error("Dashboard all endpoint error: " . $e->getMessage());
@@ -132,9 +164,15 @@ class DashboardController extends Controller
         }
     }
 
+    // Optional: if you still use /dashboard/stats somewhere
     public function stats(Request $request)
     {
         $month = $request->query('month', now()->format('Y-m'));
+
+        if (!preg_match('/^\d{4}-\d{2}$/', $month)) {
+            return response()->json(['error' => 'Invalid month format. Use YYYY-MM'], 400);
+        }
+
         $query = DB::table('calendar_entries')->where('date', 'like', $month . '%');
 
         return response()->json([

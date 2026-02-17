@@ -1,5 +1,5 @@
 // src/Pages/Dashboard.jsx
-import React, { useState, useEffect, useContext, useRef } from "react";
+import React, { useState, useEffect, useContext, useRef, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
 import Navbar from "../Components/Navbar";
@@ -17,13 +17,77 @@ import {
 
 const MONTHS = [
   "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December"
+  "July", "August", "September", "October", "November", "December",
 ];
+
+// ✅ UX helper: turn selected months into human-readable ranges
+function buildMonthRanges(monthNumbers) {
+  const sorted = [...monthNumbers].sort((a, b) => a - b);
+  if (!sorted.length) return [];
+
+  const ranges = [];
+  let start = sorted[0];
+  let prev = sorted[0];
+
+  for (let i = 1; i < sorted.length; i++) {
+    const cur = sorted[i];
+    if (cur === prev + 1) {
+      prev = cur;
+    } else {
+      ranges.push([start, prev]);
+      start = cur;
+      prev = cur;
+    }
+  }
+  ranges.push([start, prev]);
+
+  return ranges;
+}
+
+function formatRangesLong(monthNumbers, year) {
+  if (!monthNumbers.length) return `${year}`;
+
+  const sorted = [...monthNumbers].sort((a, b) => a - b);
+
+  if (sorted.length === 12) return `January – December ${year}`;
+
+  const ranges = buildMonthRanges(sorted);
+  const parts = ranges.map(([s, e]) => {
+    if (s === e) return MONTHS[s - 1];
+    return `${MONTHS[s - 1]} – ${MONTHS[e - 1]}`;
+  });
+
+  return `${parts.join(", ")} ${year}`;
+}
+
+function formatRangesShort(monthNumbers) {
+  if (!monthNumbers.length) return "Select months";
+
+  const sorted = [...monthNumbers].sort((a, b) => a - b);
+
+  if (sorted.length === 12) return "All months";
+
+  // if strictly consecutive, show "January – March"
+  const isConsecutive = sorted.every((m, i) => i === 0 || m === sorted[i - 1] + 1);
+  if (isConsecutive && sorted.length > 1) {
+    return `${MONTHS[sorted[0] - 1]} – ${MONTHS[sorted[sorted.length - 1] - 1]}`;
+  }
+
+  // if not consecutive:
+  // - 1 month: "January"
+  // - 2 months: "January, March"
+  // - 3+ months: "January, March +1"
+  if (sorted.length === 1) return MONTHS[sorted[0] - 1];
+  if (sorted.length === 2) return `${MONTHS[sorted[0] - 1]}, ${MONTHS[sorted[1] - 1]}`;
+  return `${MONTHS[sorted[0] - 1]}, ${MONTHS[sorted[1] - 1]} +${sorted.length - 2}`;
+}
 
 export default function Dashboard() {
   const today = new Date();
   const [selectedYear, setSelectedYear] = useState(today.getFullYear());
-  const [selectedMonth, setSelectedMonth] = useState(today.getMonth() + 1);
+
+  // ✅ multi-month selection (default: current month)
+  const [selectedMonths, setSelectedMonths] = useState([today.getMonth() + 1]);
 
   const [showYearDropdown, setShowYearDropdown] = useState(false);
   const [showMonthDropdown, setShowMonthDropdown] = useState(false);
@@ -50,7 +114,7 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  const { user, isAuthenticated } = useContext(AuthContext);
+  const { isAuthenticated } = useContext(AuthContext);
   const navigate = useNavigate();
 
   // Protect page
@@ -63,19 +127,34 @@ export default function Dashboard() {
   // Close dropdowns on outside click
   useEffect(() => {
     const handleClickOutside = (event) => {
-      if (
-        yearRef.current && !yearRef.current.contains(event.target) &&
-        monthRef.current && !monthRef.current.contains(event.target)
-      ) {
-        setShowYearDropdown(false);
-        setShowMonthDropdown(false);
-      }
+      const clickedOutsideYear =
+        yearRef.current && !yearRef.current.contains(event.target);
+      const clickedOutsideMonth =
+        monthRef.current && !monthRef.current.contains(event.target);
+
+      if (clickedOutsideYear) setShowYearDropdown(false);
+      if (clickedOutsideMonth) setShowMonthDropdown(false);
     };
+
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
   const years = Array.from({ length: 11 }, (_, i) => 2020 + i);
+
+  const sortedMonths = useMemo(() => {
+    return [...selectedMonths].sort((a, b) => a - b);
+  }, [selectedMonths]);
+
+  // ✅ Header label: show full readable ranges + year
+  const headerLabel = useMemo(() => {
+    return formatRangesLong(sortedMonths, selectedYear);
+  }, [sortedMonths, selectedYear]);
+
+  // ✅ Button label: compact but readable
+  const monthButtonLabel = useMemo(() => {
+    return formatRangesShort(sortedMonths);
+  }, [sortedMonths]);
 
   // Fetch ALL dashboard data in ONE call
   useEffect(() => {
@@ -84,10 +163,16 @@ export default function Dashboard() {
     const fetchDashboardData = async () => {
       setLoading(true);
       setError(null);
-      const monthStr = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}`;
+
+      // ✅ build months[]=YYYY-MM array for backend
+      const monthsParam = sortedMonths.map((m) => {
+        return `${selectedYear}-${String(m).padStart(2, "0")}`;
+      });
 
       try {
-        const res = await api.get("/dashboard/all", { params: { month: monthStr } });
+        const res = await api.get("/dashboard/all", {
+          params: { months: monthsParam },
+        });
 
         const data = res.data;
 
@@ -107,7 +192,7 @@ export default function Dashboard() {
     };
 
     fetchDashboardData();
-  }, [isAuthenticated, selectedYear, selectedMonth, navigate]);
+  }, [isAuthenticated, selectedYear, sortedMonths, navigate]);
 
   if (loading) {
     return (
@@ -136,7 +221,7 @@ export default function Dashboard() {
           {/* Top bar with dropdown pickers */}
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
             <h1 className="text-2xl font-bold text-gray-900">
-              Dashboard Overview - {MONTHS[selectedMonth - 1]} {selectedYear}
+              Dashboard Overview 
             </h1>
 
             <div className="flex items-center gap-3">
@@ -197,10 +282,12 @@ export default function Dashboard() {
                 )}
               </div>
 
-              {/* Month Dropdown */}
+              {/* ✅ Month Dropdown (multi-select) - improved UI/UX + NO horizontal scrollbar */}
               <div className="relative min-w-40" ref={monthRef}>
                 <button
                   type="button"
+                  aria-haspopup="listbox"
+                  aria-expanded={showMonthDropdown}
                   onClick={() => {
                     setShowMonthDropdown(!showMonthDropdown);
                     setShowYearDropdown(false);
@@ -214,7 +301,7 @@ export default function Dashboard() {
                     ${showMonthDropdown ? "border-[#F28920] shadow-md" : ""}
                   `}
                 >
-                  <span>{MONTHS[selectedMonth - 1]}</span>
+                  <span className="truncate">{monthButtonLabel}</span>
                   <svg
                     className={`w-4 h-4 text-gray-600 transition-transform ${showMonthDropdown ? "rotate-180" : ""}`}
                     fill="none"
@@ -228,29 +315,122 @@ export default function Dashboard() {
                 {showMonthDropdown && (
                   <>
                     <div className="fixed inset-0 z-40" onClick={() => setShowMonthDropdown(false)} />
-                    <div className="absolute right-0 mt-1 w-full bg-white border border-gray-300 rounded-md shadow-lg z-50 max-h-64 overflow-y-auto">
-                      <div className="py-1">
+
+                    <div
+                      className="
+                        absolute right-0 mt-2 z-50
+                        w-72 sm:w-80
+                        bg-white border border-gray-200 rounded-lg shadow-xl
+                        ring-1 ring-black/5
+                        overflow-hidden
+                      "
+                    >
+                      {/* Quick actions (sticky) */}
+                      <div className="sticky top-0 z-10 bg-gray-50/95 backdrop-blur border-b border-gray-200 p-2">
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedMonths([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])}
+                            className="
+                              w-full h-9 px-3
+                              inline-flex items-center justify-center
+                              text-xs font-semibold
+                              rounded-md
+                              border border-gray-200
+                              bg-white text-gray-700
+                              hover:bg-gray-100
+                              active:scale-[0.99]
+                              transition
+                            "
+                          >
+                            Select all
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setSelectedMonths([today.getMonth() + 1])}
+                            className="
+                              w-full h-9 px-3
+                              inline-flex items-center justify-center
+                              text-xs font-semibold
+                              rounded-md
+                              border border-gray-200
+                              bg-white text-gray-700
+                              hover:bg-gray-100
+                              active:scale-[0.99]
+                              transition
+                            "
+                          >
+                            Reset
+                          </button>
+                        </div>
+
+                        <div className="mt-2 px-1 text-[11px] text-gray-500 flex items-center justify-between">
+                          <span>Pick one or more months</span>
+                          <span className="font-medium text-gray-600">{selectedMonths.length} selected</span>
+                        </div>
+                      </div>
+
+                      {/* Month list (important: overflow-x-hidden to remove bottom horizontal scrollbar) */}
+                      <div
+                        className="max-h-72 overflow-y-auto overflow-x-hidden py-1"
+                        role="listbox"
+                        aria-label="Select months"
+                      >
                         {MONTHS.map((month, idx) => {
-                          const isSelected = idx + 1 === selectedMonth;
+                          const monthNum = idx + 1;
+                          const isSelected = selectedMonths.includes(monthNum);
+
                           return (
                             <button
                               key={month}
                               type="button"
+                              role="option"
+                              aria-selected={isSelected}
                               onClick={() => {
-                                setSelectedMonth(idx + 1);
-                                setShowMonthDropdown(false);
+                                setSelectedMonths((prev) => {
+                                  if (prev.includes(monthNum)) {
+                                    const next = prev.filter((m) => m !== monthNum);
+                                    return next.length ? next : prev; // prevent empty selection
+                                  }
+                                  return [...prev, monthNum];
+                                });
                               }}
-                              className={`w-full text-left px-4 py-2.5 text-sm flex items-center justify-between ${
-                                isSelected
-                                  ? "bg-[#F28920]/10 text-[#F28920] font-medium"
+                              className={`
+                                w-full px-3 py-2 text-sm
+                                flex items-center justify-between
+                                rounded-md mx-1
+                                transition
+                                ${isSelected
+                                  ? "bg-[#F28920]/10 text-[#F28920] font-semibold"
                                   : "text-gray-800 hover:bg-gray-50"
-                              }`}
+                                }
+                              `}
                             >
-                              {month}
-                              {isSelected && <span className="text-[#F28920]">✓</span>}
+                              <span className="flex items-center gap-2 min-w-0">
+                                <span
+                                  className={`
+                                    h-4 w-4 rounded border shrink-0
+                                    flex items-center justify-center
+                                    ${isSelected ? "border-[#F28920] bg-[#F28920]/10" : "border-gray-300 bg-white"}
+                                  `}
+                                >
+                                  {isSelected && <span className="text-xs leading-none">✓</span>}
+                                </span>
+                                <span className="truncate">{month}</span>
+                              </span>
+
+                              {isSelected && <span className="text-[#F28920] shrink-0">✓</span>}
                             </button>
                           );
                         })}
+                      </div>
+
+                      {/* Footer */}
+                      <div className="border-t border-gray-200 px-3 py-2 text-xs text-gray-600 bg-white">
+                        {sortedMonths.length === 12
+                          ? "Showing: All months"
+                          : `Showing: ${formatRangesLong(sortedMonths, selectedYear).replace(` ${selectedYear}`, "")}`}
                       </div>
                     </div>
                   </>
