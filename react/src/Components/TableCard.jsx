@@ -1,10 +1,25 @@
 // src/Components/TableCard.jsx
-import React from "react";
-import { IconDotsVertical, IconFilesOff, IconDeviceLaptop } from "@tabler/icons-react";
+import React, { useMemo, useRef, useState, useEffect } from "react";
+import {
+  IconDotsVertical,
+  IconFilesOff,
+  IconDeviceLaptop,
+  IconChevronDown,
+  IconChevronUp,
+  IconSortAscendingLetters,
+  IconSortDescendingLetters,
+  IconSortAscending,
+  IconSortDescending,
+  IconCheck,
+} from "@tabler/icons-react";
 import { format } from "date-fns";
 
-export default function TableCard({ title, icon: Icon = IconFilesOff, data = [], selectedDate }) {
-  // Icon background & tint color logic (solid 100% opacity)
+export default function TableCard({
+  title,
+  icon: Icon = IconFilesOff,
+  data = [],
+  selectedDate,
+}) {
   let iconBg = "bg-gray-100";
   let iconColor = "text-gray-700";
   if (title.includes("On leave (Not filed)")) {
@@ -31,12 +46,163 @@ export default function TableCard({ title, icon: Icon = IconFilesOff, data = [],
     title.includes("On leave (Not filed)") ||
     title.includes("Auto-offset (Not filed)");
 
-  // Sort by total descending
-  const sortedData = [...data].sort((a, b) => b.total - a.total);
+  // ✅ ONLY these two cards will have accordion behavior + leave badge
+  const isLeaveCard = title === "On leave" || title.includes("On leave (Not filed)");
+
+  const [expandedId, setExpandedId] = useState(null);
+
+  // ✅ sorting state (default: total desc)
+  const SORTS = {
+    TOTAL_DESC: "TOTAL_DESC",
+    TOTAL_ASC: "TOTAL_ASC",
+    NAME_ASC: "NAME_ASC",
+    NAME_DESC: "NAME_DESC",
+  };
+  const [sortMode, setSortMode] = useState(SORTS.TOTAL_DESC);
+
+  // ✅ kebab menu state
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef(null);
+
+  // close menu on outside click
+  useEffect(() => {
+    const onDown = (e) => {
+      if (!menuRef.current) return;
+      if (!menuRef.current.contains(e.target)) setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, []);
+
+  const getNameParts = (name = "") => {
+    const parts = name.split(", ");
+    const lastName = parts[0] || "";
+    const rest = parts.slice(1).join(", ") || "";
+    return { lastName, rest };
+  };
+
+  // normalize for consistent A-Z sorting
+  const normalize = (s = "") => s.toString().trim().toLowerCase();
+
+  const getFullNameForSort = (row) => {
+    // Your format is usually "Last, First Middle"
+    // We'll sort by last name first, then the rest.
+    const { lastName, rest } = getNameParts(row?.name || "");
+    return `${normalize(lastName)}|${normalize(rest)}`;
+  };
+
+  const sortedData = useMemo(() => {
+    const list = [...data];
+
+    const byTotalAsc = (a, b) => (a.total || 0) - (b.total || 0);
+    const byTotalDesc = (a, b) => (b.total || 0) - (a.total || 0);
+    const byNameAsc = (a, b) => {
+      const na = getFullNameForSort(a);
+      const nb = getFullNameForSort(b);
+      return na.localeCompare(nb);
+    };
+    const byNameDesc = (a, b) => {
+      const na = getFullNameForSort(a);
+      const nb = getFullNameForSort(b);
+      return nb.localeCompare(na);
+    };
+
+    // tie-breakers: if equal, fall back to name asc so list is stable
+    const withTie = (primaryFn) => (a, b) => {
+      const r = primaryFn(a, b);
+      if (r !== 0) return r;
+      return byNameAsc(a, b);
+    };
+
+    if (sortMode === SORTS.TOTAL_ASC) return list.sort(withTie(byTotalAsc));
+    if (sortMode === SORTS.NAME_ASC) return list.sort(withTie(byNameAsc));
+    if (sortMode === SORTS.NAME_DESC) return list.sort(withTie(byNameDesc));
+    return list.sort(withTie(byTotalDesc)); // default
+  }, [data, sortMode]);
+
+  const renderLeaveType = (leaveType, leaveOther) => {
+    if (!leaveType) return null;
+    if (leaveType === "Others") return (leaveOther || "").trim() || "Others";
+    return leaveType;
+  };
+
+  // ✅ Badge text beside name (uses latest only)
+  const getLatestLeaveLabel = (row) => {
+    const latest = row?.latest;
+    return renderLeaveType(latest?.leave_type, latest?.leave_type_other);
+  };
+
+  const renderHistory = (row) => {
+    const entries = row.entries || [];
+    if (entries.length === 0) {
+      return (
+        <div className="px-6 py-4 text-sm text-gray-500">
+          No leave history found.
+        </div>
+      );
+    }
+
+    return (
+      <div className="px-6 pb-5">
+        <div className="mt-3 rounded-lg border border-gray-200 overflow-hidden">
+          <div className="bg-gray-50 px-4 py-2 text-xs font-semibold text-gray-600 uppercase tracking-wide">
+            Leave History
+          </div>
+
+          <div className="divide-y divide-gray-200">
+            {entries.map((e, idx) => {
+              const dateText = e.date ? format(new Date(e.date), "MMM d, yyyy") : "—";
+              const leaveText = renderLeaveType(e.leave_type, e.leave_type_other) || "—";
+
+              return (
+                <div key={idx} className="px-4 py-3 bg-white">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-gray-900">{leaveText}</p>
+                      <p className="text-xs text-gray-500 mt-0.5">{dateText}</p>
+
+                      {e.remarks ? (
+                        <p className="text-sm text-gray-700 mt-2 wrap-break-word">
+                          <span className="font-medium">Remarks:</span> {e.remarks}
+                        </p>
+                      ) : null}
+                    </div>
+
+                    {e.has_attachment ? (
+                      <span className="shrink-0 text-[11px] px-2 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200">
+                        Attachment
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const SortItem = ({ active, icon, label, onClick }) => (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`
+        w-full flex items-center justify-between gap-3 px-3 py-2 text-sm
+        hover:bg-gray-50 transition-colors
+        ${active ? "text-gray-900 font-medium" : "text-gray-700"}
+      `}
+    >
+      <div className="flex items-center gap-2">
+        {icon}
+        <span>{label}</span>
+      </div>
+      {active ? <IconCheck size={16} className="text-[#F28920]" /> : null}
+    </button>
+  );
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-      {/* Header */}
       <div className="flex items-center justify-between px-5 py-4 bg-gray-50 border-b border-gray-200">
         <div className="flex items-center gap-3">
           <div className={`w-8 h-8 flex items-center justify-center rounded-lg ${iconBg}`}>
@@ -46,79 +212,165 @@ export default function TableCard({ title, icon: Icon = IconFilesOff, data = [],
               <Icon size={20} stroke={2} className={iconColor} />
             )}
           </div>
-          <div>
-            <h3 className="text-base font-semibold text-gray-900">
-              {title}
-            </h3>
-          </div>
+          <h3 className="text-base font-semibold text-gray-900">{title}</h3>
         </div>
-        <button className="text-gray-400 hover:text-gray-700 transition-colors">
-          <IconDotsVertical size={20} stroke={2} />
-        </button>
+
+        {/* ✅ kebab menu */}
+        <div className="relative" ref={menuRef}>
+          <button
+            type="button"
+            onClick={() => setMenuOpen((v) => !v)}
+            className="text-gray-400 hover:text-gray-700 transition-colors p-2 rounded-md hover:bg-gray-100"
+            aria-label="Table options"
+          >
+            <IconDotsVertical size={20} stroke={2} />
+          </button>
+
+          {menuOpen && (
+            <div className="absolute right-0 mt-2 w-64 bg-white border border-gray-200 rounded-xl shadow-lg z-50 overflow-hidden">
+              <div className="px-3 py-2 text-xs font-semibold text-gray-500 uppercase tracking-wide bg-gray-50 border-b border-gray-200">
+                Sort
+              </div>
+
+              <div className="py-1">
+                <SortItem
+                  active={sortMode === SORTS.TOTAL_DESC}
+                  icon={<IconSortDescending size={18} className="text-gray-500" />}
+                  label="Total (High → Low)"
+                  onClick={() => {
+                    setSortMode(SORTS.TOTAL_DESC);
+                    setMenuOpen(false);
+                  }}
+                />
+                <SortItem
+                  active={sortMode === SORTS.TOTAL_ASC}
+                  icon={<IconSortAscending size={18} className="text-gray-500" />}
+                  label="Total (Low → High)"
+                  onClick={() => {
+                    setSortMode(SORTS.TOTAL_ASC);
+                    setMenuOpen(false);
+                  }}
+                />
+                <div className="my-1 border-t border-gray-100" />
+                <SortItem
+                  active={sortMode === SORTS.NAME_ASC}
+                  icon={<IconSortAscendingLetters size={18} className="text-gray-500" />}
+                  label="Name (A → Z)"
+                  onClick={() => {
+                    setSortMode(SORTS.NAME_ASC);
+                    setMenuOpen(false);
+                  }}
+                />
+                <SortItem
+                  active={sortMode === SORTS.NAME_DESC}
+                  icon={<IconSortDescendingLetters size={18} className="text-gray-500" />}
+                  label="Name (Z → A)"
+                  onClick={() => {
+                    setSortMode(SORTS.NAME_DESC);
+                    setMenuOpen(false);
+                  }}
+                />
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* Table or empty state */}
       <div className="overflow-x-auto">
         {sortedData.length > 0 ? (
           <table className="min-w-full divide-y divide-gray-200">
             <thead className="bg-gray-50">
               <tr>
-                <th
-                  scope="col"
-                  className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-                >
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                   EMPLOYEE
                 </th>
-                <th
-                  scope="col"
-                  className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider"
-                >
+                <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
                   TOTAL
                 </th>
               </tr>
             </thead>
+
             <tbody className="bg-white divide-y divide-gray-200">
               {sortedData.map((row, index) => {
                 let rowBgClass = "";
                 let textClass = "text-gray-900";
 
-                // Highlight only for CTO table - more noticeable but still subtle
                 if (title === "CTO") {
-                  if (row.total >= 5) {
-                    rowBgClass = "bg-red-100/80";       // stronger light red
+                  if ((row.total || 0) >= 5) {
+                    rowBgClass = "bg-red-100/80";
                     textClass = "text-red-800 font-semibold";
-                  } else if (row.total === 4) {
-                    rowBgClass = "bg-amber-100/80";     // stronger light amber/yellow warning
+                  } else if ((row.total || 0) === 4) {
+                    rowBgClass = "bg-amber-100/80";
                     textClass = "text-amber-800 font-semibold";
                   }
                 } else if (isWarningTable) {
-                  // Original warning logic for other tables
-                  if (row.total >= 5) {
+                  if ((row.total || 0) >= 5) {
                     rowBgClass = "bg-red-50";
                     textClass = "text-red-700";
-                  } else if (row.total === 4) {
+                  } else if ((row.total || 0) === 4) {
                     rowBgClass = "bg-amber-50";
                     textClass = "text-amber-700";
                   }
                 }
 
-                const nameParts = row.name.split(", ");
-                const lastName = nameParts[0] || "";
-                const restOfName = nameParts.slice(1).join(", ") || "";
+                const { lastName, rest } = getNameParts(row.name);
+
+                const rowId = row.employee_id || row.id || row.name || index;
+                const isOpen = expandedId === rowId;
+                const rowClickable = isLeaveCard;
+
+                const leaveBadge = isLeaveCard ? getLatestLeaveLabel(row) : null;
 
                 return (
-                  <tr
-                    key={index}
-                    className={`hover:bg-gray-50 transition-colors ${rowBgClass}`}
-                  >
-                    <td className={`px-6 py-4 whitespace-nowrap text-sm ${textClass}`}>
-                      <span className="font-semibold">{lastName}</span>
-                      {restOfName && <span>, {restOfName}</span>}
-                    </td>
-                    <td className={`px-6 py-4 whitespace-nowrap text-sm ${textClass} text-right`}>
-                      {row.total}
-                    </td>
-                  </tr>
+                  <React.Fragment key={rowId}>
+                    <tr
+                      className={`hover:bg-gray-50 transition-colors ${rowBgClass} ${
+                        rowClickable ? "cursor-pointer" : ""
+                      }`}
+                      onClick={() => {
+                        if (!rowClickable) return;
+                        setExpandedId(isOpen ? null : rowId);
+                      }}
+                      title={rowClickable ? "Click to view leave history" : undefined}
+                    >
+                      <td className={`px-6 py-4 whitespace-nowrap text-sm ${textClass}`}>
+                        <div className="flex items-center gap-2">
+                          {isLeaveCard ? (
+                            isOpen ? (
+                              <IconChevronUp size={18} className="text-gray-400" />
+                            ) : (
+                              <IconChevronDown size={18} className="text-gray-400" />
+                            )
+                          ) : null}
+
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="font-semibold truncate">
+                              {lastName}
+                              {rest ? `, ${rest}` : ""}
+                            </span>
+
+                            {leaveBadge ? (
+                              <span className="shrink-0 text-[11px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 border border-gray-200">
+                                {leaveBadge}
+                              </span>
+                            ) : null}
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className={`px-6 py-4 whitespace-nowrap text-sm ${textClass} text-right`}>
+                        {row.total || 0}
+                      </td>
+                    </tr>
+
+                    {isLeaveCard && isOpen && (
+                      <tr className="bg-white">
+                        <td colSpan={2} className="p-0">
+                          {renderHistory(row)}
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
                 );
               })}
             </tbody>

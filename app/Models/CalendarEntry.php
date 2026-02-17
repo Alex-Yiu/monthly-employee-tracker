@@ -16,10 +16,16 @@ class CalendarEntry extends Model
         'status',
         'remarks',
         'color',
+
+        // ✅ leave fields
+        'leave_type',
+        'leave_type_other',
+
+        // ✅ attachment fields
         'attachment_path',
         'original_file_name',
-        
-        // original_file_name NOT included → causes issues
+        'file_name',
+        'file_base64',
     ];
 
     protected $casts = [

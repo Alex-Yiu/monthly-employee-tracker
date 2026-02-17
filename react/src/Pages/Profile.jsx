@@ -1,7 +1,7 @@
 // src/Pages/Profile.jsx
 import React, { useState, useRef, useEffect, useContext } from "react";
 import Navbar from "../Components/Navbar";
-import { IconEdit, IconCamera } from "@tabler/icons-react";
+import { IconEdit, IconCamera, IconLock } from "@tabler/icons-react";
 import api from "../api/axios";
 import { AuthContext } from "../context/AuthContext";
 import Toast from "../Components/Toast";
@@ -9,8 +9,19 @@ import Toast from "../Components/Toast";
 const defaultAvatar = "/just_profile.jpg";
 const coverImage = "/main_cover.jpg";
 
+const buildFullName = ({ first_name, middle_name, last_name, suffix }) => {
+  const fn = (first_name || "").trim();
+  const mn = (middle_name || "").trim();
+  const ln = (last_name || "").trim();
+  const sx = (suffix || "").trim();
+
+  const middleInitial = mn ? `${mn[0].toUpperCase()}.` : "";
+  const base = [fn, middleInitial, ln].filter(Boolean).join(" ");
+  return [base, sx].filter(Boolean).join(" ").trim();
+};
+
 function Profile() {
-  const { user, updateUser } = useContext(AuthContext);
+  const { user, updateUser, isAdmin } = useContext(AuthContext);
 
   const [activeTab, setActiveTab] = useState("personal");
   const [avatarImage, setAvatarImage] = useState(defaultAvatar);
@@ -24,16 +35,22 @@ function Profile() {
   const closeToast = () => setToast({ type: "", message: "" });
 
   const [formData, setFormData] = useState({
-    name: "Unknown User",
+    first_name: "",
+    middle_name: "",
+    last_name: "",
+    suffix: "",
+
     email: "unknown@example.com",
     position: "",
     unit: "",
+    section_head: "",
+    regional_director: "",
   });
 
   const [tempData, setTempData] = useState(formData);
 
   const personalSectionRef = useRef(null);
-  const nameInputRef = useRef(null);
+  const firstNameInputRef = useRef(null);
 
   // Sync UI when user changes
   useEffect(() => {
@@ -41,22 +58,24 @@ function Profile() {
 
     setAvatarImage(user.profile_photo_url || defaultAvatar);
 
-    setFormData({
-      name: user.name || "Unknown User",
-      email: user.email || "unknown@example.com",
-      position: user.position || "",
-      unit: user.unit || "",
-    });
+    const next = {
+      first_name: user.first_name || "",
+      middle_name: user.middle_name || "",
+      last_name: user.last_name || "",
+      suffix: user.suffix || "",
 
-    setTempData({
-      name: user.name || "Unknown User",
       email: user.email || "unknown@example.com",
       position: user.position || "",
       unit: user.unit || "",
-    });
+      section_head: user.section_head || "",
+      regional_director: user.regional_director || "",
+    };
+
+    setFormData(next);
+    setTempData(next);
   }, [user]);
 
-  // PHOTO UPLOAD
+  // PHOTO UPLOAD (allowed for everyone)
   const handleFileChange = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -104,8 +123,10 @@ function Profile() {
     if (!uploading) document.getElementById("avatar-upload")?.click();
   };
 
-  // EDIT PROFILE (SAVE TO DB)
+  // EDIT PROFILE (admins only)
   const startEditing = () => {
+    if (!isAdmin) return;
+
     setTempData({ ...formData });
     setIsEditing(true);
 
@@ -116,40 +137,65 @@ function Profile() {
       });
 
       setTimeout(() => {
-        nameInputRef.current?.focus();
+        firstNameInputRef.current?.focus();
       }, 400);
     }, 100);
   };
 
-  const cancelEditing = () => setIsEditing(false);
+  const cancelEditing = () => {
+    setIsEditing(false);
+    setTempData({ ...formData });
+    setError(null);
+  };
 
   const saveEditing = async () => {
+    if (!isAdmin) return;
+
     setUploading(true);
     setError(null);
 
+    if (!tempData.first_name.trim() || !tempData.last_name.trim()) {
+      setUploading(false);
+      const msg = "First Name and Last Name are required.";
+      setError(msg);
+      showToast("error", msg);
+      return;
+    }
+
     try {
       const res = await api.put("/profile", {
-        name: tempData.name,
+        first_name: tempData.first_name,
+        middle_name: tempData.middle_name,
+        last_name: tempData.last_name,
+        suffix: tempData.suffix,
         position: tempData.position,
         unit: tempData.unit,
+        section_head: tempData.section_head,
+        regional_director: tempData.regional_director,
       });
 
       const savedUser = res.data.user;
 
-      setFormData({
-        name: savedUser.name,
-        email: savedUser.email,
+      const next = {
+        first_name: savedUser.first_name || "",
+        middle_name: savedUser.middle_name || "",
+        last_name: savedUser.last_name || "",
+        suffix: savedUser.suffix || "",
+
+        email: savedUser.email || "unknown@example.com",
         position: savedUser.position || "",
         unit: savedUser.unit || "",
-      });
+        section_head: savedUser.section_head || "",
+        regional_director: savedUser.regional_director || "",
+      };
 
+      setFormData(next);
+      setTempData(next);
       setIsEditing(false);
 
       updateUser({
-        name: savedUser.name,
-        email: savedUser.email,
-        position: savedUser.position,
-        unit: savedUser.unit,
+        ...next,
+        name: buildFullName(next),
       });
 
       showToast("success", "Profile updated successfully!");
@@ -173,6 +219,44 @@ function Profile() {
     setTempData((prev) => ({ ...prev, [name]: value }));
   };
 
+  const displayName = buildFullName(formData) || user?.name || "Unknown User";
+
+  // ✅ For employees, form stays read-only always
+  const isReadOnly = !isAdmin || !isEditing;
+
+  // A small helper for “locked field” UI
+  const LockedDisplay = ({ value }) => (
+    <div className="relative group">
+      <div
+        className="
+          p-3 bg-gray-50 border border-gray-200 rounded-lg text-gray-900
+          flex items-center justify-between gap-3
+        "
+      >
+        <span className="truncate">{value || "—"}</span>
+
+        {!isAdmin && (
+          <span className="inline-flex items-center text-gray-400">
+            <IconLock size={16} />
+          </span>
+        )}
+      </div>
+
+      {!isAdmin && (
+        <div
+          className="
+            pointer-events-none absolute -top-10 left-2
+            opacity-0 group-hover:opacity-100 transition-opacity
+            bg-gray-900 text-white text-xs px-3 py-1.5 rounded-lg shadow-lg
+            whitespace-nowrap
+          "
+        >
+          Admin only
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className="min-h-screen bg-gray-50 scroll-smooth">
       <Navbar />
@@ -185,22 +269,34 @@ function Profile() {
       />
 
       <div className="relative pt-20">
+        {/* Cover */}
         <div className="relative w-full">
-          <img src={coverImage} alt="Cover" className="w-full h-64 md:h-80 object-cover" />
+          <img
+            src={coverImage}
+            alt="Cover"
+            className="w-full h-64 md:h-80 object-cover"
+          />
           <div className="absolute inset-0 bg-linear-to-t from-black/60 via-black/25 to-transparent" />
         </div>
 
+        {/* Header */}
         <div className="relative -mt-20 px-6 md:px-12 max-w-6xl mx-auto">
           <div className="flex flex-col sm:flex-row items-center sm:items-end gap-6">
-            <div className="relative group cursor-pointer" onClick={triggerFileInput}>
+            <div
+              className="relative group cursor-pointer"
+              onClick={triggerFileInput}
+              title="Change profile photo"
+            >
               <img
                 src={avatarImage}
                 alt="Profile"
                 className="w-32 h-32 md:w-40 md:h-40 rounded-full object-cover border-4 border-white shadow-xl transition-all duration-300 group-hover:scale-105"
               />
+
               <div className="absolute inset-0 bg-black/40 rounded-full opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                 <IconCamera size={32} className="text-white" />
               </div>
+
               <input
                 type="file"
                 id="avatar-upload"
@@ -213,17 +309,20 @@ function Profile() {
 
             <div className="flex flex-col items-center sm:items-start">
               <h2 className="text-3xl md:text-4xl font-bold text-[#313131]">
-                {formData.name}
+                {displayName}
               </h2>
               <p className="mt-1.5 text-lg md:text-xl text-[#8F8F8F]">
                 {formData.email}
               </p>
 
-              {error && <p className="mt-2 text-red-600 text-sm font-medium">{error}</p>}
+              {error && (
+                <p className="mt-2 text-red-600 text-sm font-medium">{error}</p>
+              )}
             </div>
           </div>
         </div>
 
+        {/* Tabs */}
         <div className="max-w-6xl mx-auto px-6 md:px-10 mt-12">
           <div className="hidden md:flex border-b border-gray-300">
             <button
@@ -250,23 +349,35 @@ function Profile() {
           </div>
         </div>
 
+        {/* Content */}
         <div className="max-w-6xl mx-auto px-6 md:px-10 py-12">
           {activeTab === "personal" ? (
             <div
               ref={personalSectionRef}
-              className="bg-white rounded-xl border border-gray-200 shadow-sm p-8 md:p-10 scroll-mt-24"
+              className={`
+                bg-white rounded-xl border border-gray-200 shadow-sm p-8 md:p-10 scroll-mt-24
+                ${!isAdmin ? "select-none" : ""}
+              `}
             >
               <div className="flex justify-between items-center mb-8">
-                <h2 className="text-2xl font-bold text-gray-900">Personal Information</h2>
+                <h2 className="text-2xl font-bold text-gray-900">
+                  Personal Information
+                </h2>
 
+                {/* ✅ Button only for admins */}
                 {!isEditing ? (
-                  <button
-                    onClick={startEditing}
-                    className="flex items-center gap-2 px-5 py-2.5 bg-[#F28920] text-white rounded-lg hover:bg-[#d97b1c] transition font-medium"
-                  >
-                    <IconEdit size={18} />
-                    Edit Profile
-                  </button>
+                  isAdmin ? (
+                    <button
+                      onClick={startEditing}
+                      className="flex items-center gap-2 px-5 py-2.5 bg-[#F28920] text-white rounded-lg hover:bg-[#d97b1c] transition font-medium"
+                    >
+                      <IconEdit size={18} />
+                      Edit Profile
+                    </button>
+                  ) : (
+                    // nothing for employees (as requested)
+                    <div />
+                  )
                 ) : (
                   <div className="flex gap-3">
                     <button
@@ -288,35 +399,99 @@ function Profile() {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Name</label>
-                  {isEditing ? (
+                {/* First Name */}
+                <div className={!isAdmin ? "cursor-not-allowed" : ""}>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    First Name <span className="text-red-500">*</span>
+                  </label>
+                  {isAdmin && isEditing ? (
                     <input
-                      ref={nameInputRef}
+                      ref={firstNameInputRef}
                       type="text"
-                      name="name"
-                      value={tempData.name}
+                      name="first_name"
+                      value={tempData.first_name}
                       onChange={handleChange}
                       className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920] bg-white"
                       disabled={uploading}
                     />
                   ) : (
-                    <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg text-gray-900">
-                      {formData.name}
-                    </div>
+                    <LockedDisplay value={formData.first_name} />
                   )}
                 </div>
 
+                {/* Middle Name */}
+                <div className={!isAdmin ? "cursor-not-allowed" : ""}>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Middle Name
+                  </label>
+                  {isAdmin && isEditing ? (
+                    <input
+                      type="text"
+                      name="middle_name"
+                      value={tempData.middle_name}
+                      onChange={handleChange}
+                      className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920]"
+                      disabled={uploading}
+                    />
+                  ) : (
+                    <LockedDisplay value={formData.middle_name} />
+                  )}
+                </div>
+
+                {/* Last Name */}
+                <div className={!isAdmin ? "cursor-not-allowed" : ""}>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Last Name <span className="text-red-500">*</span>
+                  </label>
+                  {isAdmin && isEditing ? (
+                    <input
+                      type="text"
+                      name="last_name"
+                      value={tempData.last_name}
+                      onChange={handleChange}
+                      className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920]"
+                      disabled={uploading}
+                    />
+                  ) : (
+                    <LockedDisplay value={formData.last_name} />
+                  )}
+                </div>
+
+                {/* Suffix */}
+                <div className={!isAdmin ? "cursor-not-allowed" : ""}>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Suffix
+                  </label>
+                  {isAdmin && isEditing ? (
+                    <input
+                      type="text"
+                      name="suffix"
+                      value={tempData.suffix}
+                      onChange={handleChange}
+                      className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920]"
+                      disabled={uploading}
+                    />
+                  ) : (
+                    <LockedDisplay value={formData.suffix} />
+                  )}
+                </div>
+
+                {/* Email */}
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Email</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Email
+                  </label>
                   <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg text-gray-900">
                     {formData.email}
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Position</label>
-                  {isEditing ? (
+                {/* Position/Designation */}
+                <div className={!isAdmin ? "cursor-not-allowed" : ""}>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Position/Designation
+                  </label>
+                  {isAdmin && isEditing ? (
                     <input
                       type="text"
                       name="position"
@@ -326,15 +501,16 @@ function Profile() {
                       disabled={uploading}
                     />
                   ) : (
-                    <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg text-gray-900">
-                      {formData.position || "—"}
-                    </div>
+                    <LockedDisplay value={formData.position} />
                   )}
                 </div>
 
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Unit</label>
-                  {isEditing ? (
+                {/* Unit */}
+                <div className={!isAdmin ? "cursor-not-allowed" : ""}>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Unit
+                  </label>
+                  {isAdmin && isEditing ? (
                     <input
                       type="text"
                       name="unit"
@@ -344,9 +520,45 @@ function Profile() {
                       disabled={uploading}
                     />
                   ) : (
-                    <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg text-gray-900">
-                      {formData.unit || "—"}
-                    </div>
+                    <LockedDisplay value={formData.unit} />
+                  )}
+                </div>
+
+                {/* Section Head */}
+                <div className={!isAdmin ? "cursor-not-allowed" : ""}>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Section Head
+                  </label>
+                  {isAdmin && isEditing ? (
+                    <input
+                      type="text"
+                      name="section_head"
+                      value={tempData.section_head}
+                      onChange={handleChange}
+                      className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920]"
+                      disabled={uploading}
+                    />
+                  ) : (
+                    <LockedDisplay value={formData.section_head} />
+                  )}
+                </div>
+
+                {/* Regional Director */}
+                <div className={!isAdmin ? "cursor-not-allowed" : ""}>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Regional Director
+                  </label>
+                  {isAdmin && isEditing ? (
+                    <input
+                      type="text"
+                      name="regional_director"
+                      value={tempData.regional_director}
+                      onChange={handleChange}
+                      className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920]"
+                      disabled={uploading}
+                    />
+                  ) : (
+                    <LockedDisplay value={formData.regional_director} />
                   )}
                 </div>
               </div>
@@ -354,7 +566,9 @@ function Profile() {
           ) : (
             <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-8 md:p-10">
               <h2 className="text-2xl font-bold mb-6">My CTO Requests</h2>
-              <p className="text-gray-600">List of filed CTO requests (table, cards, etc.)...</p>
+              <p className="text-gray-600">
+                List of filed CTO requests (table, cards, etc.)...
+              </p>
             </div>
           )}
         </div>

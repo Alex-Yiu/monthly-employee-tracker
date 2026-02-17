@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Validator;
 use App\Models\User;
 
 class AuthController extends Controller
@@ -13,49 +12,41 @@ class AuthController extends Controller
     /**
      * LOGIN (TOKEN-BASED)
      */
-   public function login(Request $request)
-{
-    $validator = Validator::make($request->all(), [
-        'email'    => 'required|email',
-        'password' => 'required|string',
-    ]);
+    public function login(Request $request)
+    {
+        $validated = $request->validate([
+            'email'    => ['required', 'email'],
+            'password' => ['required', 'string'],
+        ]);
 
-    if ($validator->fails()) {
+        $user = User::where('email', trim($validated['email']))->first();
+
+        if (!$user || !Hash::check($validated['password'], $user->password)) {
+            return response()->json(['message' => 'Invalid email or password'], 401);
+        }
+
+        // One active token per user (optional, but you already do this)
+        $user->tokens()->delete();
+        $token = $user->createToken('auth_token')->plainTextToken;
+
+        $user->refresh();
+
         return response()->json([
-            'message' => 'Validation failed',
-            'errors'  => $validator->errors(),
-        ], 422);
+            'token' => $token,
+            'user'  => $this->userPayload($user),
+        ], 200);
     }
-
-    $user = User::where('email', trim($request->email))->first();
-
-    if (!$user || !Hash::check($request->password, $user->password)) {
-        return response()->json(['message' => 'Invalid email or password'], 401);
-    }
-
-    $user->tokens()->delete();
-    $token = $user->createToken('auth_token')->plainTextToken;
-
-    return response()->json([
-        'token' => $token,
-        'user'  => [
-            'id' => $user->id,
-            'name' => $user->name,
-            'email' => $user->email,
-            'role' => $user->role ?? 'employee',
-            'position' => $user->position,
-            'unit' => $user->unit,
-            'profile_photo_url' => $user->profile_photo_url,
-        ],
-    ], 200);
-}
 
     /**
      * LOGOUT
      */
     public function logout(Request $request)
     {
-        $request->user()->currentAccessToken()->delete();
+        // If token is already gone or request is unauthenticated, avoid crashing
+        $token = $request->user()?->currentAccessToken();
+        if ($token) {
+            $token->delete();
+        }
 
         return response()->json([
             'message' => 'Logout successful',
@@ -63,47 +54,73 @@ class AuthController extends Controller
     }
 
     /**
-     * REGISTER
+     * REGISTER (AUTO-LOGIN)
      */
-            public function register(Request $request)
+    public function register(Request $request)
     {
-        $validator = Validator::make($request->all(), [
-            'fullName' => 'required|string|max:255',
-            'email'    => 'required|email|unique:users,email',
-            'password' => 'required|string|min:8|confirmed',
+        $validated = $request->validate([
+            'fullName' => ['required', 'string', 'max:255'],
+            'email'    => ['required', 'email', 'unique:users,email'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
-
-        if ($validator->fails()) {
-            return response()->json([
-                'message' => 'Validation failed',
-                'errors'  => $validator->errors(),
-            ], 422);
-        }
 
         $user = User::create([
-            'name'     => $request->fullName,
-            'email'    => trim($request->email),
-            'password' => Hash::make($request->password),
+            'name'     => $validated['fullName'],
+            'email'    => trim($validated['email']),
+            'password' => Hash::make($validated['password']),
             'role'     => 'employee',
+
+            // existing fields you already added
             'position' => null,
             'unit'     => null,
+
+            // future fields (safe even if null in db)
+            // 'first_name' => null,
+            // 'middle_name' => null,
+            // 'last_name' => null,
+            // 'suffix' => null,
+            // 'section_head' => null,
+            // 'regional_director' => null,
         ]);
 
-        // ✅ CREATE TOKEN JUST LIKE LOGIN
+        // ✅ create token so user is authenticated immediately after signup
         $token = $user->createToken('auth_token')->plainTextToken;
 
+        $user->refresh();
+
         return response()->json([
-            'token' => $token, // ⭐ VERY IMPORTANT
-            'user'  => [
-                'id' => $user->id,
-                'name' => $user->name,
-                'email' => $user->email,
-                'role' => $user->role ?? 'employee',
-                'position' => $user->position,
-                'unit' => $user->unit,
-                'profile_photo_url' => $user->profile_photo_url,
-            ],
+            'token' => $token,
+            'user'  => $this->userPayload($user),
         ], 201);
     }
 
+    /**
+     * Consistent safe user payload for FE (NO PASSWORD)
+     */
+    private function userPayload(User $user): array
+    {
+        // If you already added an accessor `profile_photo_url`, this is safe:
+        // $user->profile_photo_url
+
+        return [
+            'id'    => $user->id,
+            'name'  => $user->name,
+            'email' => $user->email,
+            'role'  => $user->role ?? 'employee',
+
+            // current profile fields
+            'position' => $user->position,
+            'unit'     => $user->unit,
+
+            // upcoming fields (won’t break if null / not filled)
+            'first_name'        => $user->first_name ?? null,
+            'middle_name'       => $user->middle_name ?? null,
+            'last_name'         => $user->last_name ?? null,
+            'suffix'            => $user->suffix ?? null,
+            'section_head'      => $user->section_head ?? null,
+            'regional_director' => $user->regional_director ?? null,
+
+            'profile_photo_url' => $user->profile_photo_url,
+        ];
+    }
 }

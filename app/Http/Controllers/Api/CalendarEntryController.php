@@ -37,9 +37,27 @@ class CalendarEntryController extends Controller
             'remarks' => 'nullable|string|max:1000',
             'color' => 'required|string|max:20',
             'attachment' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:10240',
+
+            // ✅ Leave fields
+            'leave_type' => 'nullable|string|max:255',
+
+            // ✅ UPDATED: match UI (letters + spaces + hyphen + apostrophe)
+            'leave_type_other' => ['nullable', 'string', 'max:255', "regex:/^[A-Za-z\s\-\']+$/"],
         ]);
 
         $data = $validated;
+
+        // ✅ Keep leave fields ONLY for leave statuses
+        $isLeaveStatus = in_array($data['status'], ['on_leave', 'on_leave_not_filed']);
+        if (!$isLeaveStatus) {
+            $data['leave_type'] = null;
+            $data['leave_type_other'] = null;
+        } else {
+            // if leave_type is not "Others", clear leave_type_other
+            if (($data['leave_type'] ?? null) !== 'Others') {
+                $data['leave_type_other'] = null;
+            }
+        }
 
         if ($request->hasFile('attachment')) {
             $file = $request->file('attachment');
@@ -49,10 +67,8 @@ class CalendarEntryController extends Controller
             $data['original_file_name'] = $file->getClientOriginalName();
         }
 
-        // ✅ CREATE ENTRY FIRST
         $entry = CalendarEntry::create($data);
 
-        // ✅ LOG AFTER ENTRY EXISTS
         ActivityLogger::log(
             'Admin',
             'create',
@@ -70,19 +86,23 @@ class CalendarEntryController extends Controller
     {
         $entry = CalendarEntry::findOrFail($id);
 
-        // Capture old values for logging
         $oldStatus = $entry->status;
         $oldRemarks = $entry->remarks;
-        $hadAttachment = (bool) $entry->attachment_path;
 
         Log::info('UPDATE REQUEST DATA', $request->all());
 
         $validated = $request->validate([
             'status' => 'sometimes|required|string',
             'color' => 'sometimes|nullable|string',
-            'remarks' => 'sometimes|nullable|string',
-            'attachment' => 'sometimes|file|mimes:jpg,jpeg,png,pdf|max:5120',
+            'remarks' => 'sometimes|nullable|string|max:1000',
+            'attachment' => 'sometimes|file|mimes:jpg,jpeg,png,pdf|max:10240',
             'clear_attachment' => 'sometimes|boolean',
+
+            // ✅ Leave fields
+            'leave_type' => 'sometimes|nullable|string|max:255',
+
+            // ✅ UPDATED: match UI (letters + spaces + hyphen + apostrophe)
+            'leave_type_other' => ['sometimes', 'nullable', 'string', 'max:255', "regex:/^[A-Za-z\s\-\']+$/"],
         ]);
 
         if ($request->has('status')) {
@@ -95,6 +115,25 @@ class CalendarEntryController extends Controller
 
         if ($request->has('remarks')) {
             $entry->remarks = $validated['remarks'];
+        }
+
+        // ✅ leave fields
+        if ($request->has('leave_type')) {
+            $entry->leave_type = $validated['leave_type'];
+        }
+        if ($request->has('leave_type_other')) {
+            $entry->leave_type_other = $validated['leave_type_other'];
+        }
+
+        // ✅ Enforce leave rules based on FINAL status
+        $isLeaveStatus = in_array($entry->status, ['on_leave', 'on_leave_not_filed']);
+        if (!$isLeaveStatus) {
+            $entry->leave_type = null;
+            $entry->leave_type_other = null;
+        } else {
+            if ($entry->leave_type !== 'Others') {
+                $entry->leave_type_other = null;
+            }
         }
 
         // 🧹 REMOVE EXISTING FILE
@@ -138,7 +177,6 @@ class CalendarEntryController extends Controller
 
         $entry->save();
 
-        // 🔄 STATUS CHANGE LOG
         if ($oldStatus !== $entry->status) {
             ActivityLogger::log(
                 'Admin',
@@ -148,7 +186,6 @@ class CalendarEntryController extends Controller
             );
         }
 
-        // 📝 REMARKS CHANGE LOG
         if ($oldRemarks !== $entry->remarks) {
             ActivityLogger::log(
                 'Admin',
@@ -161,9 +198,6 @@ class CalendarEntryController extends Controller
         return response()->json($entry);
     }
 
-    /**
-     * DELETE ENTRY
-     */
     public function destroy($id)
     {
         $entry = CalendarEntry::findOrFail($id);
@@ -184,9 +218,6 @@ class CalendarEntryController extends Controller
         return response()->json(null, 204);
     }
 
-    /**
-     * DOWNLOAD ATTACHMENT
-     */
     public function download($id)
     {
         $entry = CalendarEntry::findOrFail($id);
@@ -204,10 +235,7 @@ class CalendarEntryController extends Controller
         $fileName = $entry->original_file_name ?? basename($entry->attachment_path);
 
         $response = new BinaryFileResponse($fullPath);
-        $response->setContentDisposition(
-            ResponseHeaderBag::DISPOSITION_ATTACHMENT,
-            $fileName
-        );
+        $response->setContentDisposition(ResponseHeaderBag::DISPOSITION_ATTACHMENT, $fileName);
 
         return $response;
     }

@@ -119,83 +119,111 @@ export default function Tracker() {
     setEditIndex(null);
   };
 
-  const saveEntry = async (newEntriesOrEdited, editIndex = null) => {
-    if (!isAdmin) return;
-    if (!selectedDate) return;
-    const dateKey = format(selectedDate, "yyyy-MM-dd");
+ const saveEntry = async (newEntriesOrEdited, editIndex = null) => {
+  if (!isAdmin) return;
+  if (!selectedDate) return;
 
-    try {
-      const entriesToProcess = Array.isArray(newEntriesOrEdited)
-        ? newEntriesOrEdited
-        : [newEntriesOrEdited];
-      const savedEntries = [];
+  const dateKey = format(selectedDate, "yyyy-MM-dd");
 
-      for (const entry of entriesToProcess) {
-        if (!entry.employee_id) {
-          throw new Error("Employee ID is required.");
-        }
+  try {
+    const entriesToProcess = Array.isArray(newEntriesOrEdited)
+      ? newEntriesOrEdited
+      : [newEntriesOrEdited];
 
-        const formData = new FormData();
-        if (editIndex !== null && entry.id) {
-          formData.append("_method", "PUT");
-        }
+    const savedEntries = [];
 
-        formData.append("employee_id", entry.employee_id);
-        formData.append("date", dateKey);
-        formData.append("name", entry.name || "");
-        formData.append("remarks", entry.remarks || "");
-        formData.append("status", entry.status);
-        formData.append("color", entry.color || "");
-        if (entry.attachment instanceof File) {
-          formData.append("attachment", entry.attachment);
-        }
-        if (entry.clear_attachment) {
-          formData.append("clear_attachment", "1");
-        }
-
-        console.log(
-          editIndex !== null ? `Updating entry ID ${entry.id}` : "Creating new entry",
-          Object.fromEntries(formData)
-        );
-
-        let res;
-        if (editIndex !== null && entry.id) {
-          res = await api.post(`/calendar-entries/${entry.id}`, formData, {
-            headers: { "Content-Type": "multipart/form-data" },
-          });
-        } else {
-          res = await api.post("/calendar-entries", formData, {
-            headers: { "Content-Type": "multipart/form-data" },
-          });
-        }
-
-        savedEntries.push(res.data);
+    for (const entry of entriesToProcess) {
+      if (!entry.employee_id) {
+        throw new Error("Employee ID is required.");
       }
 
-      setEntriesByDate(prev => {
-        const newState = { ...prev };
-        const dayEntries = [...(newState[dateKey] || [])];
-        if (editIndex !== null && savedEntries.length === 1) {
-          dayEntries[editIndex] = savedEntries[0];
-        } else {
-          dayEntries.push(...savedEntries);
-        }
-        newState[dateKey] = dayEntries;
-        return newState;
-      });
+      const formData = new FormData();
 
-      setTimeout(fetchEntries, 300);
-    } catch (err) {
-      console.error("Save failed:", {
-        message: err.message,
-        response: err.response?.data,
-        status: err.response?.status,
-      });
-      alert(err.response?.data?.message || err.message || "Failed to save entry.");
+      const isEditing = editIndex !== null && entry.id;
+      if (isEditing) {
+        formData.append("_method", "PUT");
+      }
+
+      formData.append("employee_id", entry.employee_id);
+      formData.append("date", dateKey);
+      formData.append("name", entry.name || "");
+      formData.append("remarks", entry.remarks || "");
+      formData.append("status", entry.status);
+      formData.append("color", entry.color || "");
+
+      // ✅ FIX: include leave fields on CREATE + UPDATE
+      const isLeaveStatus =
+        entry.status === "on_leave" || entry.status === "on_leave_not_filed";
+
+      if (isLeaveStatus) {
+        formData.append("leave_type", entry.leave_type || "");
+
+        // only send leave_type_other when "Others"
+        if (entry.leave_type === "Others") {
+          formData.append("leave_type_other", entry.leave_type_other || "");
+        } else {
+          // ensure backend clears it if previously set
+          formData.append("leave_type_other", "");
+        }
+      } else {
+        // ensure backend clears it if previously set
+        formData.append("leave_type", "");
+        formData.append("leave_type_other", "");
+      }
+
+      if (entry.attachment instanceof File) {
+        formData.append("attachment", entry.attachment);
+      }
+
+      if (entry.clear_attachment) {
+        formData.append("clear_attachment", "1");
+      }
+
+      console.log(
+        isEditing ? `Updating entry ID ${entry.id}` : "Creating new entry",
+        Object.fromEntries(formData)
+      );
+
+      let res;
+      if (isEditing) {
+        res = await api.post(`/calendar-entries/${entry.id}`, formData, {
+          headers: { "Content-Type": "multipart/form-data" },
+        });
+      } else {
+        res = await api.post("/calendar-entries", formData, {
+          headers: { "Content-Type": "multipart/form-data" },
+        });
+      }
+
+      savedEntries.push(res.data);
     }
 
-    closeModal();
-  };
+    setEntriesByDate((prev) => {
+      const newState = { ...prev };
+      const dayEntries = [...(newState[dateKey] || [])];
+
+      if (editIndex !== null && savedEntries.length === 1) {
+        dayEntries[editIndex] = savedEntries[0];
+      } else {
+        dayEntries.push(...savedEntries);
+      }
+
+      newState[dateKey] = dayEntries;
+      return newState;
+    });
+
+    setTimeout(fetchEntries, 300);
+  } catch (err) {
+    console.error("Save failed:", {
+      message: err.message,
+      response: err.response?.data,
+      status: err.response?.status,
+    });
+    alert(err.response?.data?.message || err.message || "Failed to save entry.");
+  }
+
+  closeModal();
+};
 
   const requestDelete = (dateKey, index) => {
     if (!isAdmin) return;

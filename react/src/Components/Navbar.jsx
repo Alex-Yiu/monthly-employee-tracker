@@ -37,7 +37,7 @@ export default function Navbar() {
 
   const navItems = [
     { path: "/", label: "Dashboard", adminOnly: false },
-    { path: "/tracker", label: "Tracker", adminOnly: false },
+    { path: "/tracker", label: "Calendar", adminOnly: false },
     { path: "/logs", label: "Activity Logs", adminOnly: true },
   ];
 
