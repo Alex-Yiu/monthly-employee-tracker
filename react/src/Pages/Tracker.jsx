@@ -1,14 +1,17 @@
-import React, { useState, useEffect, useContext } from "react";
+import React, { useState, useEffect, useContext, useCallback } from "react";
 import Navbar from "../Components/Navbar";
-import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, isSameMonth } from "date-fns";
+import {
+  format,
+  startOfMonth,
+  endOfMonth,
+  eachDayOfInterval,
+  getDay,
+  isSameMonth,
+} from "date-fns";
 import AddEntryModal from "../Modals/AddEntryModal";
 import ConfirmationModal from "../Modals/Confirmation";
 import CalendarCell from "../Components/CalendarCell";
-import {
-  IconChevronLeft,
-  IconChevronRight,
-  IconFilter,
-} from "@tabler/icons-react";
+import { IconChevronLeft, IconChevronRight, IconFilter } from "@tabler/icons-react";
 import api from "../api/axios";
 import { AuthContext } from "../context/AuthContext";
 
@@ -22,21 +25,26 @@ const STATUS_OPTIONS = [
 ];
 
 const MONTHS = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December"
+  "January","February","March","April","May","June",
+  "July","August","September","October","November","December"
 ];
 
 export default function Tracker() {
   const today = new Date();
   const [currentMonth, setCurrentMonth] = useState(startOfMonth(today));
+
   const [entriesByDate, setEntriesByDate] = useState({});
+  const [holidaysByDate, setHolidaysByDate] = useState({}); // ✅ NEW
+
   const [employees, setEmployees] = useState([]);
   const [selectedDate, setSelectedDate] = useState(null);
   const [entryToEdit, setEntryToEdit] = useState(null);
   const [editIndex, setEditIndex] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
+
   const [filterStatus, setFilterStatus] = useState("all");
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
@@ -46,10 +54,8 @@ export default function Tracker() {
     const fetchEmployees = async () => {
       try {
         const res = await api.get("/employees");
-        console.log("RAW EMPLOYEES FROM API:", res.data); // ← Debug: see exactly what comes from backend
-        // Optional safety filter: remove any suspicious entries
-        const cleanEmployees = res.data.filter(emp => 
-          emp.id && emp.name && !emp.name.toLowerCase().includes("extra")
+        const cleanEmployees = res.data.filter(
+          (emp) => emp.id && emp.name && !emp.name.toLowerCase().includes("extra")
         );
         setEmployees(cleanEmployees);
       } catch (err) {
@@ -59,30 +65,50 @@ export default function Tracker() {
     fetchEmployees();
   }, []);
 
-  const fetchEntries = async () => {
+  const fetchEntries = useCallback(async () => {
     try {
       const monthStr = format(currentMonth, "yyyy-MM");
       const res = await api.get(`/calendar-entries?month=${monthStr}`);
-      console.log(`Fetched entries for ${monthStr}:`, res.data);
       const normalized = {};
       if (Array.isArray(res.data)) {
-        res.data.forEach(entry => {
+        res.data.forEach((entry) => {
           const key = entry.date;
           if (!normalized[key]) normalized[key] = [];
           normalized[key].push(entry);
         });
-      } else if (typeof res.data === 'object') {
+      } else if (typeof res.data === "object") {
         Object.assign(normalized, res.data);
       }
       setEntriesByDate(normalized);
     } catch (err) {
       console.error("Failed to load entries:", err);
     }
-  };
+  }, [currentMonth]);
+
+  // ✅ NEW: fetch holidays for current month
+  const fetchHolidays = useCallback(async () => {
+    try {
+      const monthStr = format(currentMonth, "yyyy-MM");
+      const res = await api.get(`/holidays?month=${monthStr}`);
+
+      const normalized = {};
+      if (Array.isArray(res.data)) {
+        res.data.forEach((h) => {
+          const key = h.date; // "YYYY-MM-DD"
+          if (!normalized[key]) normalized[key] = [];
+          normalized[key].push(h);
+        });
+      }
+      setHolidaysByDate(normalized);
+    } catch (err) {
+      console.error("Failed to load holidays:", err);
+    }
+  }, [currentMonth]);
 
   useEffect(() => {
     fetchEntries();
-  }, [currentMonth]);
+    fetchHolidays();
+  }, [fetchEntries, fetchHolidays]);
 
   const monthStart = startOfMonth(currentMonth);
   const monthEnd = endOfMonth(currentMonth);
@@ -91,11 +117,11 @@ export default function Tracker() {
   const emptyCells = Array(firstDayWeekday).fill(null);
 
   const handlePrevMonth = () => {
-    setCurrentMonth(prev => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
+    setCurrentMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
   };
 
   const handleNextMonth = () => {
-    setCurrentMonth(prev => new Date(prev.getFullYear(), prev.getMonth() + 1, 1));
+    setCurrentMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1));
   };
 
   const handleToday = () => {
@@ -119,111 +145,91 @@ export default function Tracker() {
     setEditIndex(null);
   };
 
- const saveEntry = async (newEntriesOrEdited, editIndex = null) => {
-  if (!isAdmin) return;
-  if (!selectedDate) return;
+  const saveEntry = async (newEntriesOrEdited, editIndex = null) => {
+    if (!isAdmin) return;
+    if (!selectedDate) return;
 
-  const dateKey = format(selectedDate, "yyyy-MM-dd");
+    const dateKey = format(selectedDate, "yyyy-MM-dd");
 
-  try {
-    const entriesToProcess = Array.isArray(newEntriesOrEdited)
-      ? newEntriesOrEdited
-      : [newEntriesOrEdited];
+    try {
+      const entriesToProcess = Array.isArray(newEntriesOrEdited)
+        ? newEntriesOrEdited
+        : [newEntriesOrEdited];
 
-    const savedEntries = [];
+      const savedEntries = [];
 
-    for (const entry of entriesToProcess) {
-      if (!entry.employee_id) {
-        throw new Error("Employee ID is required.");
-      }
+      for (const entry of entriesToProcess) {
+        if (!entry.employee_id) throw new Error("Employee ID is required.");
 
-      const formData = new FormData();
+        const formData = new FormData();
+        const isEditing = editIndex !== null && entry.id;
+        if (isEditing) formData.append("_method", "PUT");
 
-      const isEditing = editIndex !== null && entry.id;
-      if (isEditing) {
-        formData.append("_method", "PUT");
-      }
+        formData.append("employee_id", entry.employee_id);
+        formData.append("date", dateKey);
+        formData.append("name", entry.name || "");
+        formData.append("remarks", entry.remarks || "");
+        formData.append("status", entry.status);
+        formData.append("color", entry.color || "");
 
-      formData.append("employee_id", entry.employee_id);
-      formData.append("date", dateKey);
-      formData.append("name", entry.name || "");
-      formData.append("remarks", entry.remarks || "");
-      formData.append("status", entry.status);
-      formData.append("color", entry.color || "");
+        const isLeaveStatus =
+          entry.status === "on_leave" || entry.status === "on_leave_not_filed";
 
-      // ✅ FIX: include leave fields on CREATE + UPDATE
-      const isLeaveStatus =
-        entry.status === "on_leave" || entry.status === "on_leave_not_filed";
-
-      if (isLeaveStatus) {
-        formData.append("leave_type", entry.leave_type || "");
-
-        // only send leave_type_other when "Others"
-        if (entry.leave_type === "Others") {
-          formData.append("leave_type_other", entry.leave_type_other || "");
+        if (isLeaveStatus) {
+          formData.append("leave_type", entry.leave_type || "");
+          if (entry.leave_type === "Others") {
+            formData.append("leave_type_other", entry.leave_type_other || "");
+          } else {
+            formData.append("leave_type_other", "");
+          }
         } else {
-          // ensure backend clears it if previously set
+          formData.append("leave_type", "");
           formData.append("leave_type_other", "");
         }
-      } else {
-        // ensure backend clears it if previously set
-        formData.append("leave_type", "");
-        formData.append("leave_type_other", "");
+
+        if (entry.attachment instanceof File) formData.append("attachment", entry.attachment);
+        if (entry.clear_attachment) formData.append("clear_attachment", "1");
+
+        let res;
+        if (isEditing) {
+          res = await api.post(`/calendar-entries/${entry.id}`, formData, {
+            headers: { "Content-Type": "multipart/form-data" },
+          });
+        } else {
+          res = await api.post("/calendar-entries", formData, {
+            headers: { "Content-Type": "multipart/form-data" },
+          });
+        }
+
+        savedEntries.push(res.data);
       }
 
-      if (entry.attachment instanceof File) {
-        formData.append("attachment", entry.attachment);
-      }
+      setEntriesByDate((prev) => {
+        const newState = { ...prev };
+        const dayEntries = [...(newState[dateKey] || [])];
 
-      if (entry.clear_attachment) {
-        formData.append("clear_attachment", "1");
-      }
+        if (editIndex !== null && savedEntries.length === 1) {
+          dayEntries[editIndex] = savedEntries[0];
+        } else {
+          dayEntries.push(...savedEntries);
+        }
 
-      console.log(
-        isEditing ? `Updating entry ID ${entry.id}` : "Creating new entry",
-        Object.fromEntries(formData)
-      );
+        newState[dateKey] = dayEntries;
+        return newState;
+      });
 
-      let res;
-      if (isEditing) {
-        res = await api.post(`/calendar-entries/${entry.id}`, formData, {
-          headers: { "Content-Type": "multipart/form-data" },
-        });
-      } else {
-        res = await api.post("/calendar-entries", formData, {
-          headers: { "Content-Type": "multipart/form-data" },
-        });
-      }
-
-      savedEntries.push(res.data);
+      setTimeout(fetchEntries, 300);
+    } catch (err) {
+      console.error("Save failed:", {
+        message: err.message,
+        response: err.response?.data,
+        status: err.response?.status,
+      });
+      alert(err.response?.data?.message || err.message || "Failed to save entry.");
     }
 
-    setEntriesByDate((prev) => {
-      const newState = { ...prev };
-      const dayEntries = [...(newState[dateKey] || [])];
-
-      if (editIndex !== null && savedEntries.length === 1) {
-        dayEntries[editIndex] = savedEntries[0];
-      } else {
-        dayEntries.push(...savedEntries);
-      }
-
-      newState[dateKey] = dayEntries;
-      return newState;
-    });
-
-    setTimeout(fetchEntries, 300);
-  } catch (err) {
-    console.error("Save failed:", {
-      message: err.message,
-      response: err.response?.data,
-      status: err.response?.status,
-    });
-    alert(err.response?.data?.message || err.message || "Failed to save entry.");
-  }
-
-  closeModal();
-};
+    closeModal();
+  };
 
   const requestDelete = (dateKey, index) => {
     if (!isAdmin) return;
@@ -247,15 +253,12 @@ export default function Tracker() {
       }
     }
 
-    setEntriesByDate(prev => {
+    setEntriesByDate((prev) => {
       const dayEntries = [...(prev[dateKey] || [])];
       dayEntries.splice(index, 1);
       const newEntries = { ...prev };
-      if (dayEntries.length === 0) {
-        delete newEntries[dateKey];
-      } else {
-        newEntries[dateKey] = dayEntries;
-      }
+      if (dayEntries.length === 0) delete newEntries[dateKey];
+      else newEntries[dateKey] = dayEntries;
       return newEntries;
     });
 
@@ -282,6 +285,7 @@ export default function Tracker() {
               >
                 Today
               </button>
+
               <div className="flex items-center gap-3 sm:gap-5">
                 <button
                   onClick={handlePrevMonth}
@@ -290,9 +294,11 @@ export default function Tracker() {
                 >
                   <IconChevronLeft size={24} stroke={2} />
                 </button>
+
                 <h1 className="text-xl sm:text-2xl font-bold text-gray-900 px-6 py-2 rounded-md bg-gray-50">
                   {MONTHS[currentMonth.getMonth()]} {currentMonth.getFullYear()}
                 </h1>
+
                 <button
                   onClick={handleNextMonth}
                   className="p-2.5 rounded-md hover:bg-gray-100 text-gray-700 transition-colors focus:outline-none focus:ring-2 focus:ring-[#F28920]/40"
@@ -302,7 +308,6 @@ export default function Tracker() {
                 </button>
               </div>
 
-              {/* Filter Dropdown */}
               <div className="relative min-w-55">
                 <button
                   onClick={() => setIsDropdownOpen(!isDropdownOpen)}
@@ -317,7 +322,11 @@ export default function Tracker() {
                 >
                   <div className="flex items-center gap-2">
                     <IconFilter size={18} className="text-[#F28920]" />
-                    <span>{filterStatus === "all" ? "All Statuses" : STATUS_OPTIONS.find(opt => opt.value === filterStatus)?.label || "All Statuses"}</span>
+                    <span>
+                      {filterStatus === "all"
+                        ? "All Statuses"
+                        : STATUS_OPTIONS.find((opt) => opt.value === filterStatus)?.label || "All Statuses"}
+                    </span>
                   </div>
                   <svg
                     className={`w-4 h-4 text-gray-600 transition-transform ${isDropdownOpen ? "rotate-180" : ""}`}
@@ -340,13 +349,16 @@ export default function Tracker() {
                             setIsDropdownOpen(false);
                           }}
                           className={`w-full text-left px-4 py-2.5 text-sm flex items-center justify-between ${
-                            filterStatus === "all" ? "bg-[#F28920]/10 text-[#F28920] font-medium" : "text-gray-800 hover:bg-gray-50"
+                            filterStatus === "all"
+                              ? "bg-[#F28920]/10 text-[#F28920] font-medium"
+                              : "text-gray-800 hover:bg-gray-50"
                           }`}
                         >
                           All Statuses
                           {filterStatus === "all" && <span className="text-[#F28920]">✓</span>}
                         </button>
-                        {STATUS_OPTIONS.map(opt => (
+
+                        {STATUS_OPTIONS.map((opt) => (
                           <button
                             key={opt.value}
                             onClick={() => {
@@ -354,7 +366,9 @@ export default function Tracker() {
                               setIsDropdownOpen(false);
                             }}
                             className={`w-full text-left px-4 py-2.5 text-sm flex items-center justify-between ${
-                              filterStatus === opt.value ? "bg-[#F28920]/10 text-[#F28920] font-medium" : "text-gray-800 hover:bg-gray-50"
+                              filterStatus === opt.value
+                                ? "bg-[#F28920]/10 text-[#F28920] font-medium"
+                                : "text-gray-800 hover:bg-gray-50"
                             }`}
                           >
                             {opt.label}
@@ -369,8 +383,11 @@ export default function Tracker() {
             </div>
 
             <div className="grid grid-cols-7 bg-gray-50 border-b border-gray-200">
-              {["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map(day => (
-                <div key={day} className="py-5 text-center text-sm font-semibold text-gray-700 border-r border-gray-200 last:border-r-0">
+              {["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"].map((day) => (
+                <div
+                  key={day}
+                  className="py-5 text-center text-sm font-semibold text-gray-700 border-r border-gray-200 last:border-r-0"
+                >
                   {day}
                 </div>
               ))}
@@ -380,14 +397,18 @@ export default function Tracker() {
               {emptyCells.map((_, i) => (
                 <div key={`empty-${i}`} className="border-b border-r border-gray-100 min-h-36" />
               ))}
-              {days.map(day => {
+
+              {days.map((day) => {
                 const dateKey = format(day, "yyyy-MM-dd");
                 const dayEntries = entriesByDate[dateKey] || [];
+                const dayHolidays = holidaysByDate[dateKey] || []; // ✅ NEW
+
                 return (
                   <CalendarCell
                     key={dateKey}
                     date={day}
                     entries={dayEntries}
+                    holidays={dayHolidays}
                     filterStatus={filterStatus}
                     onClick={isAdmin ? () => openModal(day) : undefined}
                     onDelete={isAdmin ? (index) => requestDelete(dateKey, index) : undefined}
@@ -399,18 +420,24 @@ export default function Tracker() {
           </div>
         </div>
 
-        {isAdmin && (
-          <AddEntryModal
-            isOpen={isModalOpen}
-            onClose={closeModal}
-            onSave={saveEntry}
-            selectedDate={selectedDate}
-            entryToEdit={entryToEdit}
-            editIndex={editIndex}
-            employees={employees}
-          />
-        )}
-
+      {isAdmin && (
+        <AddEntryModal
+          isOpen={isModalOpen}
+          onClose={closeModal}
+          onSave={saveEntry}
+          selectedDate={selectedDate}
+          entryToEdit={entryToEdit}
+          editIndex={editIndex}
+          employees={employees}
+          canManageHolidays={isAdmin}
+          holidays={
+            selectedDate
+              ? (holidaysByDate[format(selectedDate, "yyyy-MM-dd")] || [])
+              : []
+          }
+          onHolidayChanged={fetchHolidays}
+    />
+  )}
         {isAdmin && (
           <ConfirmationModal
             isOpen={isConfirmOpen}

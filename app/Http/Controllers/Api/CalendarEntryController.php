@@ -13,6 +13,24 @@ use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 
 class CalendarEntryController extends Controller
 {
+    /**
+     * ✅ Admin guard:
+     * Only admins can create/update/delete entries.
+     * Employees can still view (index) and download.
+     */
+    private function ensureAdmin(Request $request)
+    {
+        $user = $request->user();
+
+        // If you put routes behind auth:sanctum, $user exists.
+        // If not authenticated, treat as forbidden for mutations.
+        if (!$user || ($user->role ?? 'employee') !== 'admin') {
+            abort(403, 'Forbidden. Admin access only.');
+        }
+
+        return $user;
+    }
+
     public function index(Request $request)
     {
         $query = CalendarEntry::query();
@@ -25,10 +43,12 @@ class CalendarEntryController extends Controller
     }
 
     /**
-     * CREATE ENTRY
+     * CREATE ENTRY (ADMIN ONLY)
      */
     public function store(Request $request)
     {
+        $user = $this->ensureAdmin($request);
+
         $validated = $request->validate([
             'employee_id' => 'required|exists:employees,id',
             'date' => 'required|date|date_format:Y-m-d',
@@ -41,7 +61,7 @@ class CalendarEntryController extends Controller
             // ✅ Leave fields
             'leave_type' => 'nullable|string|max:255',
 
-            // ✅ UPDATED: match UI (letters + spaces + hyphen + apostrophe)
+            // ✅ match UI (letters + spaces + hyphen + apostrophe)
             'leave_type_other' => ['nullable', 'string', 'max:255', "regex:/^[A-Za-z\s\-\']+$/"],
         ]);
 
@@ -69,8 +89,10 @@ class CalendarEntryController extends Controller
 
         $entry = CalendarEntry::create($data);
 
+        $actor = $user->name ?? 'Admin';
+
         ActivityLogger::log(
-            'Admin',
+            $actor,
             'create',
             "created a calendar entry for {$entry->name} on {$entry->date}",
             $entry->id
@@ -80,10 +102,12 @@ class CalendarEntryController extends Controller
     }
 
     /**
-     * UPDATE ENTRY
+     * UPDATE ENTRY (ADMIN ONLY)
      */
     public function update(Request $request, $id)
     {
+        $user = $this->ensureAdmin($request);
+
         $entry = CalendarEntry::findOrFail($id);
 
         $oldStatus = $entry->status;
@@ -100,8 +124,6 @@ class CalendarEntryController extends Controller
 
             // ✅ Leave fields
             'leave_type' => 'sometimes|nullable|string|max:255',
-
-            // ✅ UPDATED: match UI (letters + spaces + hyphen + apostrophe)
             'leave_type_other' => ['sometimes', 'nullable', 'string', 'max:255', "regex:/^[A-Za-z\s\-\']+$/"],
         ]);
 
@@ -136,6 +158,8 @@ class CalendarEntryController extends Controller
             }
         }
 
+        $actor = $user->name ?? 'Admin';
+
         // 🧹 REMOVE EXISTING FILE
         if ($request->boolean('clear_attachment')) {
             if ($entry->attachment_path) {
@@ -147,7 +171,7 @@ class CalendarEntryController extends Controller
             $entry->file_name = null;
 
             ActivityLogger::log(
-                'Admin',
+                $actor,
                 'remove_attachment',
                 "removed attachment from {$entry->name}'s entry on {$entry->date}",
                 $entry->id
@@ -168,7 +192,7 @@ class CalendarEntryController extends Controller
             $entry->file_name = basename($path);
 
             ActivityLogger::log(
-                'Admin',
+                $actor,
                 'attach_file',
                 "attached a file to {$entry->name}'s entry on {$entry->date}",
                 $entry->id
@@ -179,7 +203,7 @@ class CalendarEntryController extends Controller
 
         if ($oldStatus !== $entry->status) {
             ActivityLogger::log(
-                'Admin',
+                $actor,
                 'update_status',
                 "changed {$entry->name}'s status from **{$oldStatus}** to **{$entry->status}**",
                 $entry->id
@@ -188,7 +212,7 @@ class CalendarEntryController extends Controller
 
         if ($oldRemarks !== $entry->remarks) {
             ActivityLogger::log(
-                'Admin',
+                $actor,
                 'update_remarks',
                 "updated remarks for {$entry->name}'s entry on {$entry->date}",
                 $entry->id
@@ -198,16 +222,23 @@ class CalendarEntryController extends Controller
         return response()->json($entry);
     }
 
-    public function destroy($id)
+    /**
+     * DELETE ENTRY (ADMIN ONLY)
+     */
+    public function destroy(Request $request, $id)
     {
+        $user = $this->ensureAdmin($request);
+
         $entry = CalendarEntry::findOrFail($id);
 
         if ($entry->attachment_path) {
             Storage::disk('public')->delete($entry->attachment_path);
         }
 
+        $actor = $user->name ?? 'Admin';
+
         ActivityLogger::log(
-            'Admin',
+            $actor,
             'delete',
             "deleted calendar entry of {$entry->name} on {$entry->date}",
             $entry->id
@@ -218,7 +249,11 @@ class CalendarEntryController extends Controller
         return response()->json(null, 204);
     }
 
-    public function download($id)
+    /**
+     * DOWNLOAD (viewable by employees)
+     * If you want admin-only downloads too, call ensureAdmin() here.
+     */
+    public function download(Request $request, $id)
     {
         $entry = CalendarEntry::findOrFail($id);
 

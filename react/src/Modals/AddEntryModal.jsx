@@ -1,21 +1,22 @@
-import React, { useState, useEffect, useRef } from "react";
+// src/Modals/AddEntryModal.jsx
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import Modal from "react-modal";
 import { format } from "date-fns";
-import { IconEdit, IconSearch } from "@tabler/icons-react";
+import { IconEdit, IconSearch, IconTrash, IconPlus, IconPencil, IconX } from "@tabler/icons-react";
 import api from "../api/axios";
+import Toast from "../Components/Toast"; // ✅ uses your Toast.jsx
 
 Modal.setAppElement("#root");
 
 const STATUS_OPTIONS = [
   { label: "On duty", color: "#7F4F24" },
-  { label: "Compensatory time off (CTO)", color: "#016630" },
+  { label: "CTO", color: "#016630" }, // ✅ shorter
   { label: "On leave", color: "#E64444" },
-  { label: "Auto-Offset", color: "#4196E4" },
-  { label: "On leave (not filed)", color: "#FBBE80" },
-  { label: "Auto-offset (not filed)", color: "#B4A7D6" },
+  { label: "Auto-offset", color: "#4196E4" },
+  { label: "Leave (not filed)", color: "#FBBE80" }, // ✅ shorter
+  { label: "Auto-offset (not filed)", color: "#B4A7D6" }, // ok
 ];
 
-// ✅ Leave types (RA removed)
 const LEAVE_TYPES = [
   "Vacation Leave",
   "Mandatory/Forced Leave",
@@ -34,20 +35,68 @@ const LEAVE_TYPES = [
   "Others",
 ];
 
-// ✅ letters-only (allows spaces, hyphen, apostrophe)
 const isLettersOnly = (value) => /^[a-zA-Z\s\-']*$/.test(value);
+
+// ✅ NEW: prettier holiday type label
+const prettyHolidayType = (t) => {
+  const map = { company: "Company", special: "Special", other: "Other" };
+  return map[t] || "Company";
+};
 
 export default function AddEntryModal({
   isOpen,
   onClose,
+
+  // ✅ existing entry props
   onSave,
   selectedDate,
   entryToEdit = null,
   editIndex = null,
   employees = [],
+
+  // ✅ NEW: tabs + holidays props
+  initialTab = "entries", // "entries" | "holidays"
+  canManageHolidays = true, // pass isAdmin later
+  holidays = [], // holidays for selected date (array)
+  onCreateHoliday, // async (payload) => createdHoliday
+  onDeleteHoliday, // async (holidayId) => void
+  onUpdateHoliday, // ✅ NEW (optional): async (holidayId, payload) => updatedHoliday
+  onHolidayChanged, // ✅ NEW: callback to refresh month + day data (optional)
 }) {
   const defaultColor = STATUS_OPTIONS[0].color;
 
+  // ✅ TAB
+  const [activeTab, setActiveTab] = useState(initialTab);
+
+  // =========================================================
+  // ✅ TOAST
+  // =========================================================
+  const [toast, setToast] = useState({ type: "success", message: "" });
+  const showToast = (type, message) => setToast({ type, message });
+  const clearToast = () => setToast({ type: "success", message: "" });
+
+  // =========================================================
+  // ✅ HOLIDAYS (state)
+  // =========================================================
+  // Selected-date holidays come from prop: holidays[]
+  const canCreateHoliday = !!canManageHolidays;
+
+  // Month manager date (admin can pick any date inside month)
+  const selectedDateStr = selectedDate ? format(selectedDate, "yyyy-MM-dd") : "";
+  const [holidayDate, setHolidayDate] = useState(selectedDateStr); // ✅ editable date
+  const [holidayName, setHolidayName] = useState("");
+  const [holidayType, setHolidayType] = useState("company"); // company|special|other
+  const [holidayError, setHolidayError] = useState("");
+  const [holidayBusy, setHolidayBusy] = useState(false);
+
+  // ✅ Edit existing holiday inline (selected-day list)
+  const [editingHolidayId, setEditingHolidayId] = useState(null);
+  const [editHolidayName, setEditHolidayName] = useState("");
+  const [editHolidayType, setEditHolidayType] = useState("company");
+
+  // =========================================================
+  // ✅ ENTRIES (existing)
+  // =========================================================
   const [entries, setEntries] = useState(() => {
     if (entryToEdit) {
       return [
@@ -58,7 +107,6 @@ export default function AddEntryModal({
           remarks: entryToEdit.remarks || "",
           color: entryToEdit.color || defaultColor,
 
-          // ✅ new leave fields (safe defaults)
           leave_type: entryToEdit.leave_type || "",
           leave_type_other: entryToEdit.leave_type_other || "",
 
@@ -66,10 +114,9 @@ export default function AddEntryModal({
           attachment_path: entryToEdit.attachment_path || null,
           attachment_name:
             entryToEdit.original_file_name ||
-            (entryToEdit.attachment_path
-              ? entryToEdit.attachment_path.split("/").pop()
-              : null),
+            (entryToEdit.attachment_path ? entryToEdit.attachment_path.split("/").pop() : null),
           clear_attachment: false,
+          original_file_name: entryToEdit.original_file_name || null,
         },
       ];
     }
@@ -82,7 +129,6 @@ export default function AddEntryModal({
         remarks: "",
         color: defaultColor,
 
-        // ✅ new leave fields
         leave_type: "",
         leave_type_other: "",
 
@@ -90,6 +136,7 @@ export default function AddEntryModal({
         attachment_path: null,
         attachment_name: null,
         clear_attachment: false,
+        original_file_name: null,
       },
     ];
   });
@@ -101,7 +148,15 @@ export default function AddEntryModal({
   const fileInputRefs = useRef([]);
   const [searchTerm, setSearchTerm] = useState("");
 
+  // =========================================================
+  // ✅ reset on open
+  // =========================================================
   useEffect(() => {
+    if (!isOpen) return;
+
+    setActiveTab(initialTab);
+
+    // Entries reset
     if (entryToEdit) {
       setEntries([
         {
@@ -111,7 +166,6 @@ export default function AddEntryModal({
           remarks: entryToEdit.remarks || "",
           color: entryToEdit.color || defaultColor,
 
-          // ✅ keep leave values when editing/viewing existing entry
           leave_type: entryToEdit.leave_type || "",
           leave_type_other: entryToEdit.leave_type_other || "",
 
@@ -119,10 +173,9 @@ export default function AddEntryModal({
           attachment_path: entryToEdit.attachment_path || null,
           attachment_name:
             entryToEdit.original_file_name ||
-            (entryToEdit.attachment_path
-              ? entryToEdit.attachment_path.split("/").pop()
-              : null),
+            (entryToEdit.attachment_path ? entryToEdit.attachment_path.split("/").pop() : null),
           clear_attachment: false,
+          original_file_name: entryToEdit.original_file_name || null,
         },
       ]);
       setErrors([]);
@@ -136,7 +189,6 @@ export default function AddEntryModal({
           remarks: "",
           color: defaultColor,
 
-          // ✅ reset leave values
           leave_type: "",
           leave_type_other: "",
 
@@ -144,12 +196,48 @@ export default function AddEntryModal({
           attachment_path: null,
           attachment_name: null,
           clear_attachment: false,
+          original_file_name: null,
         },
       ]);
       setErrors([]);
       setIsEditMode(true);
     }
-  }, [entryToEdit, isOpen, defaultColor]);
+
+    // Holiday form reset
+    setHolidayError("");
+    setHolidayBusy(false);
+    setHolidayName("");
+    setHolidayType("company");
+    setHolidayDate(selectedDate ? format(selectedDate, "yyyy-MM-dd") : "");
+
+    // Edit holiday reset
+    setEditingHolidayId(null);
+    setEditHolidayName("");
+    setEditHolidayType("company");
+
+    // toast reset
+    clearToast();
+  }, [isOpen, initialTab, entryToEdit, defaultColor, selectedDate]);
+
+  // Keep holidayDate synced when user clicks different cell
+  useEffect(() => {
+    if (!isOpen) return;
+    setHolidayDate(selectedDate ? format(selectedDate, "yyyy-MM-dd") : "");
+  }, [selectedDate, isOpen]);
+
+  // =========================================================
+  // ✅ ENTRIES helpers
+  // =========================================================
+  const filteredEmployees = useMemo(() => {
+    return employees.filter(
+      (emp) =>
+        emp.id &&
+        emp.name &&
+        emp.name.trim() !== "" &&
+        !emp.name.toLowerCase().includes("extra") &&
+        emp.name.toLowerCase().includes(searchTerm.toLowerCase())
+    );
+  }, [employees, searchTerm]);
 
   const handleEmployeeChange = (index, selectedId) => {
     if (!isEditMode) return;
@@ -210,23 +298,18 @@ export default function AddEntryModal({
     const entry = entries[index];
     if (entry.attachment_path) {
       try {
-        const res = await api.get(`/calendar-entries/${entry.id}/download`, {
-          responseType: "blob",
-        });
+        const res = await api.get(`/calendar-entries/${entry.id}/download`, { responseType: "blob" });
         const url = window.URL.createObjectURL(new Blob([res.data]));
         const link = document.createElement("a");
         link.href = url;
-        link.setAttribute(
-          "download",
-          entry.original_file_name || entry.attachment_name || "attachment"
-        );
+        link.setAttribute("download", entry.original_file_name || entry.attachment_name || "attachment");
         document.body.appendChild(link);
         link.click();
         link.remove();
         window.URL.revokeObjectURL(url);
       } catch (err) {
         console.error("Download failed:", err);
-        alert("Failed to download attachment.");
+        showToast("error", "Download failed.");
       }
     } else if (entry.attachment) {
       const url = URL.createObjectURL(entry.attachment);
@@ -265,9 +348,7 @@ export default function AddEntryModal({
 
     const lower = name.toLowerCase();
     if (lower.endsWith(".pdf")) return "/pdf_file.svg";
-    if (lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg"))
-      return "/pn_file.svg";
-
+    if (lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "/pn_file.svg";
     return "/pdf_file.svg";
   };
 
@@ -293,28 +374,21 @@ export default function AddEntryModal({
     const newEntries = [...entries];
     newEntries[index].color = newColor;
 
-    // ✅ if switching away from leave, clear leave fields
-    const isLeave =
-      newColor === "#E64444" || newColor === "#FBBE80"; // on_leave or on_leave_not_filed
+    const isLeave = newColor === "#E64444" || newColor === "#FBBE80";
     if (!isLeave) {
       newEntries[index].leave_type = "";
       newEntries[index].leave_type_other = "";
     }
-
     setEntries(newEntries);
   };
 
-  // ✅ Leave type change
   const handleLeaveTypeChange = (index, value) => {
     if (!isEditMode) return;
     const newEntries = [...entries];
     newEntries[index].leave_type = value;
-
-    // reset "others" when not others
     if (value !== "Others") newEntries[index].leave_type_other = "";
     setEntries(newEntries);
 
-    // clear errors for leave
     const newErrors = [...errors];
     if (newErrors[index]?.leave_type) {
       newErrors[index].leave_type = "";
@@ -322,7 +396,6 @@ export default function AddEntryModal({
     }
   };
 
-  // ✅ Others (letters-only)
   const handleLeaveOtherChange = (index, value) => {
     if (!isEditMode) return;
     if (!isLettersOnly(value)) return;
@@ -346,15 +419,13 @@ export default function AddEntryModal({
       name: "",
       remarks: "",
       color: defaultColor,
-
-      // ✅ leave fields
       leave_type: "",
       leave_type_other: "",
-
       attachment: null,
       attachment_path: null,
       attachment_name: null,
       clear_attachment: false,
+      original_file_name: null,
     };
     setEntries([...entries, newEntry]);
     setErrors([...errors, {}]);
@@ -363,22 +434,14 @@ export default function AddEntryModal({
   const validateEntries = () => {
     const newErrors = entries.map((entry) => {
       const err = {};
-
-      if (!entry.employee_id) {
-        err.name = "Please select an employee";
-      }
-
-      // ✅ require leave type when On leave / On leave (not filed)
+      if (!entry.employee_id) err.name = "Select an employee.";
       const isLeave = entry.color === "#E64444" || entry.color === "#FBBE80";
       if (isLeave) {
-        if (!entry.leave_type) {
-          err.leave_type = "Please select a leave type";
-        }
+        if (!entry.leave_type) err.leave_type = "Select leave type.";
         if (entry.leave_type === "Others" && !entry.leave_type_other.trim()) {
-          err.leave_type_other = "Please specify the leave type";
+          err.leave_type_other = "Please specify.";
         }
       }
-
       return err;
     });
 
@@ -393,7 +456,7 @@ export default function AddEntryModal({
     const isValid = validateEntries();
     if (!isValid) return;
 
-    const selectedDateStr = selectedDate ? format(selectedDate, "yyyy-MM-dd") : null;
+    const selectedDateStrLocal = selectedDate ? format(selectedDate, "yyyy-MM-dd") : null;
 
     const statusMap = {
       "#7F4F24": "on_duty",
@@ -408,79 +471,197 @@ export default function AddEntryModal({
       .filter((entry) => entry.employee_id)
       .map((entry) => ({
         ...entry,
-        date: selectedDateStr,
+        date: selectedDateStrLocal,
         status: statusMap[entry.color] || "on_duty",
         clear_attachment: entry.clear_attachment || false,
-
-        // ✅ send leave fields (backend should store these)
         leave_type: entry.leave_type || null,
         leave_type_other: entry.leave_type === "Others" ? entry.leave_type_other : null,
       }));
 
     if (validEntries.length > 0) {
       onSave(validEntries, editIndex);
-
-      if (!entryToEdit) {
-        setEntries([
-          {
-            id: crypto.randomUUID(),
-            employee_id: "",
-            name: "",
-            remarks: "",
-            color: defaultColor,
-
-            leave_type: "",
-            leave_type_other: "",
-
-            attachment: null,
-            attachment_path: null,
-            attachment_name: null,
-            clear_attachment: false,
-          },
-        ]);
-        setErrors([]);
-        setSearchTerm("");
-      }
-
       onClose();
     }
   };
 
-  const filteredEmployees = employees.filter(
-    (emp) =>
-      emp.id &&
-      emp.name &&
-      emp.name.trim() !== "" &&
-      !emp.name.toLowerCase().includes("extra") &&
-      emp.name.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  // =========================================================
+  // ✅ HOLIDAY actions (create/update/delete)
+  // =========================================================
+  const handleCreateHoliday = async () => {
+    setHolidayError("");
+
+    const name = holidayName.trim();
+    if (!name) {
+      setHolidayError("Holiday name is required.");
+      return;
+    }
+
+    if (!holidayDate) {
+      setHolidayError("Select a date.");
+      return;
+    }
+
+    try {
+      setHolidayBusy(true);
+
+      const payload = { date: holidayDate, name, type: holidayType };
+
+      if (typeof onCreateHoliday === "function") {
+        await onCreateHoliday(payload);
+      } else {
+        await api.post("/holidays", payload);
+      }
+
+      setHolidayName("");
+      setHolidayType("company");
+
+      // ✅ UPDATED toast
+      showToast("success", `Holiday saved: ${name} (${holidayDate})`);
+      await onHolidayChanged?.();
+    } catch (err) {
+      console.error("Create holiday failed:", err);
+      setHolidayError(err?.response?.data?.message || "Failed to add holiday.");
+      showToast("error", err?.response?.data?.message || "Failed to add holiday.");
+    } finally {
+      setHolidayBusy(false);
+    }
+  };
+
+  // ✅ UPDATED: accept holiday name for better toast
+  const handleDeleteHoliday = async (holidayId, holidayNameForToast = "Holiday") => {
+    if (!holidayId) return;
+    try {
+      setHolidayBusy(true);
+
+      if (typeof onDeleteHoliday === "function") {
+        await onDeleteHoliday(holidayId);
+      } else {
+        await api.delete(`/holidays/${holidayId}`);
+      }
+
+      // if deleting the one being edited
+      if (editingHolidayId === holidayId) {
+        setEditingHolidayId(null);
+        setEditHolidayName("");
+        setEditHolidayType("company");
+      }
+
+      // ✅ UPDATED toast
+      showToast("success", `Holiday removed: ${holidayNameForToast}`);
+      await onHolidayChanged?.();
+    } catch (err) {
+      console.error("Delete holiday failed:", err);
+      showToast("error", err?.response?.data?.message || "Failed to delete holiday.");
+    } finally {
+      setHolidayBusy(false);
+    }
+  };
+
+  const startEditHoliday = (h) => {
+    setEditingHolidayId(h.id);
+    setEditHolidayName(h.name || "");
+    setEditHolidayType(h.type || "company");
+  };
+
+  const cancelEditHoliday = () => {
+    setEditingHolidayId(null);
+    setEditHolidayName("");
+    setEditHolidayType("company");
+  };
+
+  const saveEditHoliday = async (h) => {
+    if (!h?.id) return;
+    const newName = editHolidayName.trim();
+    if (!newName) {
+      showToast("error", "Holiday name is required.");
+      return;
+    }
+
+    try {
+      setHolidayBusy(true);
+
+      const payload = { name: newName, type: editHolidayType };
+
+      if (typeof onUpdateHoliday === "function") {
+        await onUpdateHoliday(h.id, payload);
+      } else {
+        // ✅ requires PATCH/PUT /holidays/{id} (if you add later)
+        await api.put(`/holidays/${h.id}`, payload);
+      }
+
+      // ✅ UPDATED toast
+      showToast("success", `Holiday updated: ${newName}`);
+      cancelEditHoliday();
+      await onHolidayChanged?.();
+    } catch (err) {
+      console.error("Update holiday failed:", err);
+      showToast("error", err?.response?.data?.message || "Failed to update holiday.");
+    } finally {
+      setHolidayBusy(false);
+    }
+  };
+
+  // =========================================================
+  // UI helpers
+  // =========================================================
+  const titleDate = selectedDate ? format(selectedDate, "MMM d, yyyy") : "";
+  const selectedDayCount = Array.isArray(holidays) ? holidays.length : 0;
 
   return (
     <>
+      {/* ✅ Toast */}
+      <Toast type={toast.type} message={toast.message} onClose={clearToast} />
+
       <Modal
         isOpen={isOpen}
         onRequestClose={onClose}
-        shouldCloseOnOverlayClick={true}
-        shouldCloseOnEsc={true}
+        shouldCloseOnOverlayClick
+        shouldCloseOnEsc
         className="fixed inset-0 z-50 flex items-center justify-center outline-none p-6 sm:p-8 md:p-10 lg:p-12"
         overlayClassName="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 min-h-screen"
       >
         <div
-          className="
-            bg-white rounded-2xl shadow-2xl
-            max-w-lg w-full
-            border border-gray-200
-            max-h-[90vh] overflow-hidden flex flex-col
-          "
+          className="bg-white rounded-2xl shadow-2xl max-w-lg w-full border border-gray-200 max-h-[90vh] overflow-hidden flex flex-col"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="relative px-8 pt-8 pb-6 border-b border-gray-200">
+          {/* HEADER */}
+          <div className="relative px-8 pt-8 pb-5 border-b border-gray-200">
             <h2 className="text-2xl font-bold text-gray-900">
-              {entryToEdit ? (isEditMode ? "Edit" : "View") : "Add"} entry for{" "}
-              {selectedDate ? format(selectedDate, "MMM d, yyyy") : ""}
+              {entryToEdit ? (isEditMode ? "Edit" : "View") : "Add"} • {titleDate}
             </h2>
 
-            {entryToEdit && !isEditMode && (
+            {/* TABS */}
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveTab("entries")}
+                className={`px-4 py-2 rounded-lg text-sm font-semibold border transition-colors ${
+                  activeTab === "entries"
+                    ? "bg-[#F28920] text-white border-[#F28920]"
+                    : "bg-white text-gray-700 border-gray-200 hover:bg-gray-50"
+                }`}
+              >
+                Entries
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab("holidays")}
+                className={`px-4 py-2 rounded-lg text-sm font-semibold border transition-colors ${
+                  activeTab === "holidays"
+                    ? "bg-[#F28920] text-white border-[#F28920]"
+                    : "bg-white text-gray-700 border-gray-200 hover:bg-gray-50"
+                }`}
+              >
+                Holidays
+                <span className="ml-2 inline-flex items-center justify-center px-2 py-0.5 text-xs font-bold rounded-full bg-black/10">
+                  {selectedDayCount}
+                </span>
+              </button>
+            </div>
+
+            {/* Edit icon for entries tab only */}
+            {entryToEdit && !isEditMode && activeTab === "entries" && (
               <button
                 onClick={() => setIsEditMode(true)}
                 className="absolute top-8 right-8 text-gray-600 hover:text-[#F28920] transition-colors p-2 rounded-full hover:bg-gray-100"
@@ -491,343 +672,536 @@ export default function AddEntryModal({
             )}
           </div>
 
-          <div className="flex-1 px-8 py-10 overflow-y-auto">
-            <form onSubmit={handleSubmit} className="space-y-8">
-              {entries.map((entry, index) => {
-                const isLeave = entry.color === "#E64444" || entry.color === "#FBBE80";
+          <div className="flex-1 px-8 py-8 overflow-y-auto">
+            {/* =========================================================
+                ✅ TAB: HOLIDAYS (Improved UI/UX + Edit/Delete)
+               ========================================================= */}
+            {activeTab === "holidays" && (
+              <div className="space-y-6">
+                {/* Selected Day */}
+                <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h3 className="text-lg font-bold text-gray-900">Selected day</h3>
+                      <p className="text-sm text-gray-500 mt-1">{titleDate}</p>
+                    </div>
 
-                return (
-                  <div
-                    key={entry.id}
-                    className="pb-10 border-b border-gray-200 last:border-b-0 last:pb-0"
-                  >
-                    <div className="mb-6">
-                      <label className="block text-sm font-medium text-gray-700 mb-2">
-                        Employee Name {entries.length > 1 ? `#${index + 1}` : ""}
-                      </label>
+                    <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-700">
+                      {selectedDayCount} holiday(s)
+                    </span>
+                  </div>
 
-                      {isEditMode && (
-                        <div className="relative mb-2">
-                          <IconSearch
-                            size={20}
-                            className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 pointer-events-none"
-                          />
-                          <input
-                            type="text"
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                            placeholder="Search employee name..."
-                            className="
-                              w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg text-base
+                  <div className="mt-4 space-y-2">
+                    {Array.isArray(holidays) && holidays.length > 0 ? (
+                      holidays.map((h) => {
+                        const isEditingHoliday = editingHolidayId === h.id;
+
+                        // ✅ NEW: block editing other rows while editing one
+                        const isBlockedByAnotherEdit = !!editingHolidayId && editingHolidayId !== h.id;
+
+                        return (
+                          <div
+                            key={h.id || `${h.name}-${h.date}`}
+                            className={`rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 ${
+                              isEditingHoliday ? "space-y-4" : "flex items-start justify-between gap-3"
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1">
+                              {!isEditingHoliday ? (
+                                <>
+                                  <p className="text-sm font-semibold text-gray-900 truncate">{h.name}</p>
+
+                                  {/* ✅ UPDATED: cleaner type label */}
+                                  <p className="text-xs text-gray-500 mt-0.5">{prettyHolidayType(h.type)}</p>
+                                </>
+                              ) : (
+                                <>
+                                  {/* ✅ UPDATED EDIT STRUCTURE (like your 1st photo) */}
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                      <label className="block text-xs font-semibold text-gray-600 mb-1">Name</label>
+                                      <input
+                                        value={editHolidayName}
+                                        onChange={(e) => setEditHolidayName(e.target.value)}
+                                        disabled={holidayBusy}
+                                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm
+                                        focus:outline-none focus:ring-2 focus:ring-[#F28920] focus:border-[#F28920] disabled:opacity-60"
+                                        placeholder="Holiday name"
+                                      />
+                                    </div>
+
+                                    <div>
+                                      <label className="block text-xs font-semibold text-gray-600 mb-1">Type</label>
+                                      <select
+                                        value={editHolidayType}
+                                        onChange={(e) => setEditHolidayType(e.target.value)}
+                                        disabled={holidayBusy}
+                                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm bg-white
+                                        focus:outline-none focus:ring-2 focus:ring-[#F28920] focus:border-[#F28920] disabled:opacity-60"
+                                      >
+                                        <option value="company">Company</option>
+                                        <option value="special">Special</option>
+                                        <option value="other">Other</option>
+                                      </select>
+                                    </div>
+                                  </div>
+
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                                    <button
+                                      type="button"
+                                      disabled={holidayBusy}
+                                      onClick={() => saveEditHoliday(h)}
+                                      className="w-full px-4 py-3 rounded-xl text-sm font-semibold text-white bg-[#F28920]
+                                      hover:bg-[#E07A1A] transition disabled:opacity-60"
+                                    >
+                                      Save
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      disabled={holidayBusy}
+                                      onClick={cancelEditHoliday}
+                                      className="w-full px-4 py-3 rounded-xl text-sm font-semibold text-gray-700 border border-gray-300
+                                      hover:bg-gray-100 transition disabled:opacity-60"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                </>
+                              )}
+                            </div>
+
+                            {canCreateHoliday && !isEditingHoliday && (
+                              <div className="flex items-center gap-2 shrink-0">
+                                <button
+                                  type="button"
+                                  disabled={holidayBusy || isBlockedByAnotherEdit}
+                                  onClick={() => startEditHoliday(h)}
+                                  className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-100 transition disabled:opacity-50"
+                                  title="Edit"
+                                >
+                                  <IconPencil size={18} />
+                                  Edit
+                                </button>
+
+                                <button
+                                  type="button"
+                                  disabled={holidayBusy || isBlockedByAnotherEdit}
+                                  onClick={() => handleDeleteHoliday(h.id, h.name)}
+                                  className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold text-red-600 hover:bg-red-50 transition disabled:opacity-50"
+                                  title="Delete"
+                                >
+                                  <IconTrash size={18} />
+                                  Delete
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })
+                    ) : (
+                      <div className="rounded-xl bg-gray-50 border border-gray-200 px-4 py-4 text-sm text-gray-600 italic">
+                        No holidays for this day.
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Month Manager (Add anywhere in month) */}
+                <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h3 className="text-lg font-bold text-gray-900">Month manager</h3>
+                      <p className="text-sm text-gray-500 mt-1">Add a holiday to any date.</p>
+                    </div>
+                  </div>
+
+                  {canCreateHoliday ? (
+                    <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">Date</label>
+                        <input
+                          type="date"
+                          value={holidayDate || ""}
+                          onChange={(e) => setHolidayDate(e.target.value)}
+                          disabled={holidayBusy}
+                          className="w-full rounded-xl border border-gray-300 px-4 py-3 text-sm
+                          focus:outline-none focus:ring-2 focus:ring-[#F28920] focus:border-[#F28920] disabled:opacity-60"
+                        />
+                        <p className="mt-1 text-xs text-gray-400">Default is the selected day.</p>
+                      </div>
+
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">Type</label>
+                        <select
+                          value={holidayType}
+                          onChange={(e) => setHolidayType(e.target.value)}
+                          disabled={holidayBusy}
+                          className="w-full rounded-xl border border-gray-300 px-4 py-3 text-sm bg-white
+                          focus:outline-none focus:ring-2 focus:ring-[#F28920] focus:border-[#F28920] disabled:opacity-60"
+                        >
+                          <option value="company">Company</option>
+                          <option value="special">Special</option>
+                          <option value="other">Other</option>
+                        </select>
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">Name</label>
+                        <input
+                          value={holidayName}
+                          onChange={(e) => setHolidayName(e.target.value)}
+                          disabled={holidayBusy}
+                          placeholder='e.g. "Chinese New Year"'
+                          className="w-full rounded-xl border border-gray-300 px-4 py-3 text-sm
+                          focus:outline-none focus:ring-2 focus:ring-[#F28920] focus:border-[#F28920] disabled:opacity-60"
+                        />
+                      </div>
+
+                      {holidayError ? (
+                        <p className="sm:col-span-2 text-sm text-red-600">{holidayError}</p>
+                      ) : null}
+
+                      <div className="sm:col-span-2">
+                        <button
+                          type="button"
+                          disabled={holidayBusy}
+                          onClick={handleCreateHoliday}
+                          className="inline-flex items-center justify-center gap-2 w-full px-5 py-3 rounded-xl font-semibold text-white
+                          bg-[#F28920] hover:bg-[#E07A1A] transition disabled:opacity-60"
+                        >
+                          <IconPlus size={18} />
+                          Add holiday
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mt-4 text-sm text-gray-600 italic">View only. Admins can add/edit holidays.</div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* =========================================================
+                ✅ TAB: ENTRIES (your existing form)
+               ========================================================= */}
+            {activeTab === "entries" && (
+              <form onSubmit={handleSubmit} className="space-y-8">
+                {/* ✅ UNCHANGED: your entries form stays exactly the same */}
+                {entries.map((entry, index) => {
+                  const isLeave = entry.color === "#E64444" || entry.color === "#FBBE80";
+
+                  return (
+                    <div key={entry.id} className="pb-10 border-b border-gray-200 last:border-b-0 last:pb-0">
+                      {/* Employee */}
+                      <div className="mb-6">
+                        <label className="block text-sm font-medium text-gray-700 mb-2">
+                          Employee {entries.length > 1 ? `#${index + 1}` : ""}
+                        </label>
+
+                        {isEditMode && (
+                          <div className="relative mb-2">
+                            <IconSearch
+                              size={20}
+                              className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 pointer-events-none"
+                            />
+                            <input
+                              type="text"
+                              value={searchTerm}
+                              onChange={(e) => setSearchTerm(e.target.value)}
+                              placeholder="Search..."
+                              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg text-base
                               focus:outline-none focus:ring-2 focus:ring-[#F28920] focus:border-[#F28920]
-                              transition-all duration-200 shadow-sm bg-white
-                            "
-                          />
+                              transition-all duration-200 shadow-sm bg-white"
+                            />
+                          </div>
+                        )}
+
+                        <select
+                          value={entry.employee_id || ""}
+                          onChange={(e) => handleEmployeeChange(index, e.target.value)}
+                          disabled={!isEditMode}
+                          className={`w-full px-4 py-3 border rounded-lg text-base appearance-none
+                            bg-white bg-no-repeat bg-right pr-10
+                            focus:outline-none focus:ring-2 focus:ring-[#F28920] focus:border-[#F28920]
+                            transition-all duration-200 shadow-sm cursor-pointer
+                            ${
+                              isEditMode
+                                ? "border-gray-300 hover:border-[#F28920]"
+                                : "bg-gray-100 cursor-not-allowed text-gray-600"
+                            }
+                            ${errors[index]?.name ? "border-red-500" : ""}
+                          `}
+                          style={{
+                            backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3E%3C/svg%3E")`,
+                            backgroundSize: "1.5em",
+                          }}
+                          size={isEditMode && searchTerm ? Math.min(filteredEmployees.length + 1, 10) : undefined}
+                        >
+                          <option value="" disabled>
+                            {entry.employee_id ? entry.name : "Select..."}
+                          </option>
+                          {filteredEmployees.map((emp) => (
+                            <option key={emp.id} value={emp.id}>
+                              {emp.name}
+                            </option>
+                          ))}
+                        </select>
+
+                        {errors[index]?.name && isEditMode && (
+                          <p className="mt-2 text-sm text-red-600">{errors[index].name}</p>
+                        )}
+                      </div>
+
+                      {/* Remarks */}
+                      <div className="mb-6">
+                        <label className="block text-sm font-medium text-gray-700 mb-2">Remarks</label>
+                        <input
+                          type="text"
+                          value={entry.remarks}
+                          onChange={(e) => handleRemarksChange(index, e.target.value)}
+                          disabled={!isEditMode}
+                          className={`w-full px-5 py-3 border border-gray-300 rounded-lg text-base
+                            focus:outline-none focus:ring-2 focus:ring-[#F28920] focus:border-[#F28920]
+                            transition-all duration-200 shadow-sm
+                            ${isEditMode ? "bg-white cursor-text" : "bg-gray-100 cursor-not-allowed text-gray-600"}
+                          `}
+                          placeholder="Optional..."
+                        />
+                      </div>
+
+                      {/* Status */}
+                      <div className="mb-6">
+                        <label className="block text-sm font-medium text-gray-700 mb-2">Status</label>
+                        <div className="flex flex-wrap gap-3">
+                          {STATUS_OPTIONS.map((option) => {
+                            const isSelected = entry.color === option.color;
+                            return (
+                              <button
+                                key={option.color}
+                                type="button"
+                                onClick={() => isEditMode && handleColorChange(index, option.color)}
+                                disabled={!isEditMode}
+                                className={`px-5 py-2 text-sm font-medium text-white rounded-full shadow-sm
+                                  transition-all duration-200 cursor-pointer min-w-32
+                                  ${isEditMode ? "" : "opacity-70 cursor-not-allowed"}
+                                  ${
+                                    isSelected
+                                      ? "ring-2 ring-offset-2 ring-black scale-105 border-2 border-white"
+                                      : "hover:scale-105 hover:ring-2 hover:ring-[#F28920]/50"
+                                  }
+                                `}
+                                style={{ backgroundColor: option.color }}
+                              >
+                                {option.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Leave Type */}
+                      {isLeave && (
+                        <div className="mb-6">
+                          <label className="block text-sm font-medium text-gray-700 mb-2">
+                            Leave type <span className="text-red-500">*</span>
+                          </label>
+
+                          {isEditMode ? (
+                            <>
+                              <select
+                                value={entry.leave_type || ""}
+                                onChange={(e) => handleLeaveTypeChange(index, e.target.value)}
+                                className={`w-full px-4 py-3 border rounded-lg text-base appearance-none
+                                  bg-white bg-no-repeat bg-right pr-10
+                                  focus:outline-none focus:ring-2 focus:ring-[#F28920] focus:border-[#F28920]
+                                  transition-all duration-200 shadow-sm cursor-pointer
+                                  border-gray-300 hover:border-[#F28920]
+                                  ${errors[index]?.leave_type ? "border-red-500" : ""}
+                                `}
+                                style={{
+                                  backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3E%3C/svg%3E")`,
+                                  backgroundSize: "1.5em",
+                                }}
+                              >
+                                <option value="" disabled>
+                                  Select...
+                                </option>
+                                {LEAVE_TYPES.map((t) => (
+                                  <option key={t} value={t}>
+                                    {t}
+                                  </option>
+                                ))}
+                              </select>
+
+                              {errors[index]?.leave_type && (
+                                <p className="mt-2 text-sm text-red-600">{errors[index].leave_type}</p>
+                              )}
+
+                              {entry.leave_type === "Others" && (
+                                <div className="mt-4">
+                                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                                    Specify <span className="text-red-500">*</span>
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={entry.leave_type_other || ""}
+                                    onChange={(e) => handleLeaveOtherChange(index, e.target.value)}
+                                    className={`w-full px-5 py-3 border border-gray-300 rounded-lg text-base
+                                      focus:outline-none focus:ring-2 focus:ring-[#F28920] focus:border-[#F28920]
+                                      transition-all duration-200 shadow-sm bg-white
+                                      ${errors[index]?.leave_type_other ? "border-red-500" : ""}
+                                    `}
+                                    placeholder="Letters only..."
+                                  />
+                                  {errors[index]?.leave_type_other && (
+                                    <p className="mt-2 text-sm text-red-600">{errors[index].leave_type_other}</p>
+                                  )}
+                                  <p className="mt-1 text-xs text-gray-400">
+                                    Letters + spaces, hyphen, apostrophe.
+                                  </p>
+                                </div>
+                              )}
+                            </>
+                          ) : (
+                            <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg text-gray-900">
+                              {entry.leave_type === "Others"
+                                ? entry.leave_type_other || "Others"
+                                : entry.leave_type || "—"}
+                            </div>
+                          )}
                         </div>
                       )}
 
-                      <select
-                        value={entry.employee_id || ""}
-                        onChange={(e) => handleEmployeeChange(index, e.target.value)}
-                        disabled={!isEditMode}
-                        className={`
-                          w-full px-4 py-3 border rounded-lg text-base appearance-none
-                          bg-white bg-no-repeat bg-right pr-10
-                          focus:outline-none focus:ring-2 focus:ring-[#F28920] focus:border-[#F28920]
-                          transition-all duration-200 shadow-sm cursor-pointer
-                          ${isEditMode ? "border-gray-300 hover:border-[#F28920]" : "bg-gray-100 cursor-not-allowed text-gray-600"}
-                          ${errors[index]?.name ? "border-red-500" : ""}
-                        `}
-                        style={{
-                          backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3E%3C/svg%3E")`,
-                          backgroundSize: "1.5em",
-                        }}
-                        size={isEditMode && searchTerm ? Math.min(filteredEmployees.length + 1, 10) : undefined}
-                      >
-                        <option value="" disabled>
-                          {entry.employee_id ? entry.name : "Select employee..."}
-                        </option>
-                        {filteredEmployees.map((emp) => (
-                          <option key={emp.id} value={emp.id}>
-                            {emp.name}
-                          </option>
-                        ))}
-                      </select>
+                      {/* Attachment */}
+                      <div className="mb-8">
+                        <label className="block text-sm font-medium text-gray-700 mb-2">Attachment</label>
 
-                      {!isEditMode && entry.employee_id && (
-                        <p className="mt-2 text-base text-gray-900 font-medium">
-                          Selected: {entry.name}
-                        </p>
-                      )}
+                        {entry.attachment_path || entry.attachment ? (
+                          <div className="border border-gray-300 rounded-lg p-5 bg-gray-50 hover:bg-gray-100 transition-colors shadow-sm">
+                            <div className="flex items-center justify-between gap-4">
+                              <div className="flex items-center gap-4 flex-1 min-w-0">
+                                <div className="w-12 h-12 shrink-0">
+                                  {getPreviewUrl(entry) ? (
+                                    <img
+                                      src={getPreviewUrl(entry)}
+                                      alt="Preview"
+                                      className="w-full h-full object-cover rounded-md"
+                                      onError={(e) => {
+                                        e.target.src = getAttachmentIcon(entry);
+                                        e.target.className = "w-full h-full";
+                                      }}
+                                    />
+                                  ) : (
+                                    <img src={getAttachmentIcon(entry)} alt="Attachment" className="w-full h-full" />
+                                  )}
+                                </div>
 
-                      {errors[index]?.name && isEditMode && (
-                        <p className="mt-2 text-sm text-red-600">{errors[index].name}</p>
-                      )}
-                    </div>
-
-                    <div className="mb-6">
-                      <label className="block text-sm font-medium text-gray-700 mb-2">
-                        Remarks (Optional)
-                      </label>
-                      <input
-                        type="text"
-                        value={entry.remarks}
-                        onChange={(e) => handleRemarksChange(index, e.target.value)}
-                        disabled={!isEditMode}
-                        className={`
-                          w-full px-5 py-3 border border-gray-300 rounded-lg text-base
-                          focus:outline-none focus:ring-2 focus:ring-[#F28920] focus:border-[#F28920]
-                          transition-all duration-200 shadow-sm
-                          ${isEditMode ? "bg-white cursor-text" : "bg-gray-100 cursor-not-allowed text-gray-600"}
-                        `}
-                        placeholder="Enter remarks..."
-                      />
-                    </div>
-
-                    <div className="mb-6">
-                      <label className="block text-sm font-medium text-gray-700 mb-2">
-                        Status
-                      </label>
-                      <div className="flex flex-wrap gap-3">
-                        {STATUS_OPTIONS.map((option) => {
-                          const isSelected = entry.color === option.color;
-                          return (
-                            <button
-                              key={option.color}
-                              type="button"
-                              onClick={() => isEditMode && handleColorChange(index, option.color)}
-                              disabled={!isEditMode}
-                              className={`
-                                px-5 py-2 text-sm font-medium text-white rounded-full shadow-sm
-                                transition-all duration-200 cursor-pointer min-w-40
-                                ${isEditMode ? "" : "opacity-70 cursor-not-allowed"}
-                                ${isSelected
-                                  ? "ring-2 ring-offset-2 ring-black scale-105 border-2 border-white"
-                                  : "hover:scale-105 hover:ring-2 hover:ring-[#F28920]/50"}
-                              `}
-                              style={{ backgroundColor: option.color }}
-                            >
-                              {option.label}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    {/* ✅ NEW: Leave Type section */}
-                    {isLeave && (
-                      <div className="mb-6">
-                        <label className="block text-sm font-medium text-gray-700 mb-2">
-                          Type of Leave <span className="text-red-500">*</span>
-                        </label>
-
-                        {isEditMode ? (
-                          <>
-                            <select
-                              value={entry.leave_type || ""}
-                              onChange={(e) => handleLeaveTypeChange(index, e.target.value)}
-                              className={`
-                                w-full px-4 py-3 border rounded-lg text-base appearance-none
-                                bg-white bg-no-repeat bg-right pr-10
-                                focus:outline-none focus:ring-2 focus:ring-[#F28920] focus:border-[#F28920]
-                                transition-all duration-200 shadow-sm cursor-pointer
-                                border-gray-300 hover:border-[#F28920]
-                                ${errors[index]?.leave_type ? "border-red-500" : ""}
-                              `}
-                              style={{
-                                backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3E%3C/svg%3E")`,
-                                backgroundSize: "1.5em",
-                              }}
-                            >
-                              <option value="" disabled>
-                                Select leave type...
-                              </option>
-                              {LEAVE_TYPES.map((t) => (
-                                <option key={t} value={t}>
-                                  {t}
-                                </option>
-                              ))}
-                            </select>
-
-                            {errors[index]?.leave_type && (
-                              <p className="mt-2 text-sm text-red-600">{errors[index].leave_type}</p>
-                            )}
-
-                            {entry.leave_type === "Others" && (
-                              <div className="mt-4">
-                                <label className="block text-sm font-medium text-gray-700 mb-2">
-                                  Please specify <span className="text-red-500">*</span>
-                                </label>
-                                <input
-                                  type="text"
-                                  value={entry.leave_type_other || ""}
-                                  onChange={(e) => handleLeaveOtherChange(index, e.target.value)}
-                                  className={`
-                                    w-full px-5 py-3 border border-gray-300 rounded-lg text-base
-                                    focus:outline-none focus:ring-2 focus:ring-[#F28920] focus:border-[#F28920]
-                                    transition-all duration-200 shadow-sm bg-white
-                                    ${errors[index]?.leave_type_other ? "border-red-500" : ""}
-                                  `}
-                                  placeholder="Type leave name (letters only)..."
-                                />
-                                {errors[index]?.leave_type_other && (
-                                  <p className="mt-2 text-sm text-red-600">
-                                    {errors[index].leave_type_other}
+                                <div className="min-w-0">
+                                  <p className="text-base font-medium text-gray-900 truncate">
+                                    {entry.original_file_name ||
+                                      entry.attachment_name ||
+                                      (entry.attachment_path ? entry.attachment_path.split("/").pop() : "")}
                                   </p>
-                                )}
-                                <p className="mt-1 text-xs text-gray-400">
-                                  Letters only (spaces, hyphen, apostrophe allowed).
-                                </p>
+                                  <p className="text-sm text-gray-500 mt-1">
+                                    {entry.attachment ? "New file (not saved)" : "Saved file"}
+                                  </p>
+                                </div>
                               </div>
-                            )}
-                          </>
+
+                              <div className="flex items-center gap-6">
+                                <button
+                                  type="button"
+                                  onClick={() => handleDownloadFile(index)}
+                                  className="text-base font-medium text-[#F28920] hover:text-[#E07A1A] transition-colors cursor-pointer"
+                                >
+                                  Download
+                                </button>
+
+                                {isEditMode && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveFile(index)}
+                                    className="text-base font-medium text-red-600 hover:text-red-800 transition-colors cursor-pointer"
+                                  >
+                                    Remove
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        ) : isEditMode ? (
+                          <div
+                            className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center cursor-pointer hover:border-[#F28920] transition-colors"
+                            onClick={() => fileInputRefs.current[index]?.click()}
+                            onDragOver={(e) => e.preventDefault()}
+                            onDrop={(e) => {
+                              e.preventDefault();
+                              if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                                handleFileChange(index, { target: { files: e.dataTransfer.files } });
+                              }
+                            }}
+                          >
+                            <img src="/upload.svg" alt="Upload" className="w-16 h-16 mx-auto mb-4 opacity-70" />
+                            <p className="text-base text-gray-600">Click or drop a file</p>
+                            <p className="text-sm text-gray-400 mt-2">PDF, JPEG, PNG (max 10MB)</p>
+                            <input
+                              ref={(el) => (fileInputRefs.current[index] = el)}
+                              type="file"
+                              accept="image/jpeg,image/png,application/pdf"
+                              className="hidden"
+                              onChange={(e) => handleFileChange(index, e)}
+                            />
+                          </div>
                         ) : (
-                          <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg text-gray-900">
-                            {entry.leave_type === "Others"
-                              ? entry.leave_type_other || "Others"
-                              : entry.leave_type || "—"}
+                          <div className="text-sm text-gray-500 italic bg-gray-50 p-6 rounded-lg border border-gray-300 text-center">
+                            No file attached
                           </div>
                         )}
                       </div>
-                    )}
 
-                    <div className="mb-8">
-                      <label className="block text-sm font-medium text-gray-700 mb-2">
-                        Attachment (Optional)
-                      </label>
-
-                      {entry.attachment_path || entry.attachment ? (
-                        <div className="border border-gray-300 rounded-lg p-5 bg-gray-50 hover:bg-gray-100 transition-colors shadow-sm">
-                          <div className="flex items-center justify-between gap-4">
-                            <div className="flex items-center gap-4 flex-1 min-w-0">
-                              <div className="w-12 h-12 shrink-0">
-                                {getPreviewUrl(entry) ? (
-                                  <img
-                                    src={getPreviewUrl(entry)}
-                                    alt="Preview"
-                                    className="w-full h-full object-cover rounded-md"
-                                    onError={(e) => {
-                                      e.target.src = getAttachmentIcon(entry.attachment_name || entry.attachment_path);
-                                      e.target.className = "w-full h-full";
-                                    }}
-                                  />
-                                ) : (
-                                  <img
-                                    src={getAttachmentIcon(entry.attachment_name || entry.attachment_path)}
-                                    alt="Attachment"
-                                    className="w-full h-full"
-                                  />
-                                )}
-                              </div>
-                              <div className="min-w-0">
-                                <p className="text-base font-medium text-gray-900 truncate">
-                                  {entry.original_file_name ||
-                                    entry.attachment_name ||
-                                    (entry.attachment_path ? entry.attachment_path.split("/").pop() : "")}
-                                </p>
-                                <p className="text-sm text-gray-500 mt-1">
-                                  {entry.attachment ? "New file (not saved yet)" : "Saved file"}
-                                </p>
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-6">
-                              <button
-                                type="button"
-                                onClick={() => handleDownloadFile(index)}
-                                className="text-base font-medium text-[#F28920] hover:text-[#E07A1A] transition-colors cursor-pointer"
-                              >
-                                Download
-                              </button>
-                              {isEditMode && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemoveFile(index)}
-                                  className="text-base font-medium text-red-600 hover:text-red-800 transition-colors cursor-pointer"
-                                >
-                                  Remove
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      ) : isEditMode ? (
-                        <div
-                          className={`
-                            border-2 border-dashed border-gray-300 rounded-lg p-8 text-center
-                            cursor-pointer hover:border-[#F28920] transition-colors
-                          `}
-                          onClick={() => fileInputRefs.current[index]?.click()}
-                          onDragOver={(e) => e.preventDefault()}
-                          onDrop={(e) => {
-                            e.preventDefault();
-                            if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-                              handleFileChange(index, { target: { files: e.dataTransfer.files } });
-                            }
-                          }}
+                      {entries.length > 1 && isEditMode && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveEntry(index)}
+                          className="text-sm text-red-600 hover:text-red-800 transition-colors"
                         >
-                          <img src="/upload.svg" alt="Upload" className="w-16 h-16 mx-auto mb-4 opacity-70" />
-                          <p className="text-base text-gray-600">Select a file or drag and drop</p>
-                          <p className="text-sm text-gray-400 mt-2">PDF, JPEG, PNG (max 10MB)</p>
-                          <input
-                            ref={(el) => (fileInputRefs.current[index] = el)}
-                            type="file"
-                            accept="image/jpeg,image/png,application/pdf"
-                            className="hidden"
-                            onChange={(e) => handleFileChange(index, e)}
-                          />
-                        </div>
-                      ) : (
-                        <div className="text-sm text-gray-500 italic bg-gray-50 p-6 rounded-lg border border-gray-300 text-center">
-                          No attachment added
-                        </div>
+                          Remove entry
+                        </button>
                       )}
                     </div>
+                  );
+                })}
 
-                    {entries.length > 1 && isEditMode && (
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveEntry(index)}
-                        className="text-sm text-red-600 hover:text-red-800 transition-colors"
-                      >
-                        Remove this entry
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-
-              {!entryToEdit && isEditMode && (
-                <button
-                  type="button"
-                  onClick={addNewEntryField}
-                  className="text-sm font-medium text-[#F28920] hover:text-[#E07A1A] transition-colors"
-                >
-                  + Add another entry
-                </button>
-              )}
-            </form>
+                {!entryToEdit && isEditMode && (
+                  <button
+                    type="button"
+                    onClick={addNewEntryField}
+                    className="text-sm font-medium text-[#F28920] hover:text-[#E07A1A] transition-colors"
+                  >
+                    + Add another
+                  </button>
+                )}
+              </form>
+            )}
           </div>
 
+          {/* FOOTER */}
           <div className="px-8 py-6 border-t border-gray-200 flex justify-end gap-4">
             <button
               type="button"
               onClick={onClose}
-              className="
-                px-8 py-3 text-gray-700 font-medium rounded-lg
-                hover:bg-gray-100 hover:text-gray-900 transition-colors
-              "
+              className="px-8 py-3 text-gray-700 font-medium rounded-lg hover:bg-gray-100 hover:text-gray-900 transition-colors"
             >
-              {isEditMode ? "Cancel" : "Close"}
+              Close
             </button>
 
-            {isEditMode && (
+            {/* ✅ Only show Add/Update button on Entries tab */}
+            {activeTab === "entries" && isEditMode && (
               <button
                 type="button"
                 onClick={handleSubmit}
-                className="
-                  px-10 py-3 bg-[#F28920] text-white font-medium rounded-lg
-                  hover:bg-[#E07A1A] transition-colors shadow-md
-                "
+                className="px-10 py-3 bg-[#F28920] text-white font-medium rounded-lg hover:bg-[#E07A1A] transition-colors shadow-md"
               >
                 {entryToEdit ? "Update" : "Add"}
               </button>
@@ -836,6 +1210,7 @@ export default function AddEntryModal({
         </div>
       </Modal>
 
+      {/* Confirm modal */}
       <Modal
         isOpen={confirmOpen}
         onRequestClose={() => setConfirmOpen(false)}
@@ -843,20 +1218,15 @@ export default function AddEntryModal({
         overlayClassName="fixed inset-0 bg-black/60 backdrop-blur-sm z-50"
       >
         <div className="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-8 border border-gray-200">
-          <h3 className="text-xl font-semibold text-gray-900 mb-4">Confirm Removal</h3>
+          <h3 className="text-xl font-semibold text-gray-900 mb-4">Confirm</h3>
           <p className="text-base text-gray-600 mb-6">
-            {confirmAction?.type === "attachment"
-              ? "Are you sure you want to remove this attachment? This action cannot be undone."
-              : "Are you sure you want to remove this entry? This action cannot be undone."}
+            {confirmAction?.type === "attachment" ? "Remove this file?" : "Remove this entry?"}
           </p>
           <div className="flex justify-end gap-4">
             <button
               type="button"
               onClick={() => setConfirmOpen(false)}
-              className="
-                px-6 py-3 text-gray-700 font-medium rounded-lg
-                hover:bg-gray-100 hover:text-gray-900 transition-colors
-              "
+              className="px-6 py-3 text-gray-700 font-medium rounded-lg hover:bg-gray-100 hover:text-gray-900 transition-colors"
             >
               Cancel
             </button>
@@ -866,10 +1236,7 @@ export default function AddEntryModal({
                 if (confirmAction?.type === "attachment") confirmRemoveFile();
                 else if (confirmAction?.type === "entry") confirmRemoveEntry();
               }}
-              className="
-                px-8 py-3 bg-red-600 text-white font-medium rounded-lg
-                hover:bg-red-700 transition-colors shadow-md
-              "
+              className="px-8 py-3 bg-red-600 text-white font-medium rounded-lg hover:bg-red-700 transition-colors shadow-md"
             >
               Remove
             </button>

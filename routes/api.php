@@ -8,20 +8,14 @@ use App\Http\Controllers\Api\CalendarEntryController;
 use App\Http\Controllers\Api\ActivityLogController;
 use App\Http\Controllers\Api\ProfilePhotoController;
 use App\Http\Controllers\Api\ProfileController;
+use App\Http\Controllers\Api\CompanyHolidayController;
+
+// ✅ PUBLIC: holidays visible without auth
+Route::get('/holidays', [CompanyHolidayController::class, 'index']);
 
 // Auth
 Route::post('/login', [AuthController::class, 'login']);
 Route::post('/register', [AuthController::class, 'register']);
-
-// Employees
-Route::get('/employees', [EmployeeController::class, 'index']);
-
-// Calendar
-Route::get('/calendar-entries', [CalendarEntryController::class, 'index']);
-Route::post('/calendar-entries', [CalendarEntryController::class, 'store']);
-Route::put('/calendar-entries/{id}', [CalendarEntryController::class, 'update']);
-Route::delete('/calendar-entries/{id}', [CalendarEntryController::class, 'destroy']);
-Route::get('/calendar-entries/{id}/download', [CalendarEntryController::class, 'download']); // Removed auth for now
 
 // Dashboard routes - temporarily NO AUTH (add back later)
 Route::get('/dashboard/stats', [DashboardController::class, 'stats']);
@@ -33,12 +27,28 @@ Route::get('/dashboard/cto', [DashboardController::class, 'cto']);
 Route::get('/dashboard/on-duty', [DashboardController::class, 'onDuty']);
 Route::get('/dashboard/all', [DashboardController::class, 'all']);
 
-Route::get('/activity-logs', [ActivityLogController::class, 'index']);
-
 // ✅ Protected routes
 Route::middleware('auth:sanctum')->group(function () {
-    Route::post('/profile/photo', [ProfilePhotoController::class, 'update']);
 
-    // ✅ Save profile (name) to database so it persists after logout/login
+    // Employees
+    Route::get('/employees', [EmployeeController::class, 'index']);
+
+    // Calendar
+    Route::get('/calendar-entries', [CalendarEntryController::class, 'index']);
+    Route::post('/calendar-entries', [CalendarEntryController::class, 'store']);
+    Route::put('/calendar-entries/{id}', [CalendarEntryController::class, 'update']);
+    Route::delete('/calendar-entries/{id}', [CalendarEntryController::class, 'destroy']);
+    Route::get('/calendar-entries/{id}/download', [CalendarEntryController::class, 'download']);
+
+    // ✅ Holidays (admin-only writes)
+    Route::post('/holidays', [CompanyHolidayController::class, 'store']);
+    Route::put('/holidays/{id}', [CompanyHolidayController::class, 'update']);     // ✅ NEW
+    Route::delete('/holidays/{id}', [CompanyHolidayController::class, 'destroy']);
+
+    // Activity Logs
+    Route::get('/activity-logs', [ActivityLogController::class, 'index']);
+
+    // Profile
+    Route::post('/profile/photo', [ProfilePhotoController::class, 'update']);
     Route::put('/profile', [ProfileController::class, 'update']);
 });
