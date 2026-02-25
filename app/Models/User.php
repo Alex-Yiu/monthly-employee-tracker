@@ -18,6 +18,7 @@ class User extends Authenticatable
         'last_name',
         'suffix',
         'email',
+        'password',
         'role',
         'profile_photo',
         'position',

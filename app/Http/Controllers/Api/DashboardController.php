@@ -135,14 +135,84 @@ class DashboardController extends Controller
                 return $result;
             };
 
+            /**
+             * ✅ NEW: CTO card with latest + history
+             * Includes BOTH cto + auto_offset entries so history matches the combined "CTO total"
+             *
+             * Return shape per employee:
+             * {
+             *   employee_id, name, total,
+             *   latest: { date, type/status, remarks, has_attachment },
+             *   entries: [{ date, type/status, remarks, has_attachment }, ...]
+             * }
+             */
+            $ctoGroupedWithHistory = function ($statuses) use ($applyMonthFilter) {
+                $statuses = is_array($statuses) ? $statuses : [$statuses];
+
+                $q = DB::table('calendar_entries')
+                    ->join('employees', 'calendar_entries.employee_id', '=', 'employees.id')
+                    ->whereIn('calendar_entries.status', $statuses)
+                    ->select(
+                        'calendar_entries.employee_id',
+                        'employees.name',
+                        'calendar_entries.date',
+                        'calendar_entries.status',
+                        'calendar_entries.remarks',
+                        'calendar_entries.attachment_path'
+                    )
+                    ->orderBy('calendar_entries.employee_id')
+                    ->orderByDesc('calendar_entries.date');
+
+                $applyMonthFilter($q);
+
+                $rows = $q->get();
+
+                $grouped = [];
+
+                foreach ($rows as $r) {
+                    $eid = $r->employee_id;
+
+                    if (!isset($grouped[$eid])) {
+                        $grouped[$eid] = [
+                            'employee_id' => $eid,
+                            'name' => $r->name,
+                            'total' => 0,
+                            'latest' => null,
+                            'entries' => [],
+                        ];
+                    }
+
+                    // ✅ keep both keys to make frontend flexible (type OR status)
+                    $entry = [
+                        'date' => $r->date,
+                        'type' => $r->status,     // e.g. "cto" or "auto_offset"
+                        'status' => $r->status,   // duplicate on purpose (compat)
+                        'remarks' => $r->remarks,
+                        'has_attachment' => !empty($r->attachment_path),
+                    ];
+
+                    if ($grouped[$eid]['latest'] === null) {
+                        $grouped[$eid]['latest'] = $entry;
+                    }
+
+                    $grouped[$eid]['total']++;
+                    $grouped[$eid]['entries'][] = $entry;
+                }
+
+                $result = array_values($grouped);
+                usort($result, fn ($a, $b) => ($b['total'] ?? 0) <=> ($a['total'] ?? 0));
+
+                return $result;
+            };
+
             $onLeaveNotFiled = $leaveGroupedWithHistory('on_leave_not_filed');
             $onLeave = $leaveGroupedWithHistory('on_leave');
 
             $autoOffsetNotFiled = $groupedTotals('auto_offset_not_filed');
             $autoOffset = $groupedTotals('auto_offset');
 
-            // ✅ CTO table card = overall total (CTO + Auto-offset)
-            $cto = $groupedTotals(['cto', 'auto_offset']);
+            // ✅ CTO table card = overall total (CTO + Auto-offset) WITH HISTORY now
+            $cto = $ctoGroupedWithHistory(['cto', 'auto_offset']);
 
             $onDuty = $groupedTotals('on_duty');
 

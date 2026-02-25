@@ -55,32 +55,43 @@ class AuthController extends Controller
 
     /**
      * REGISTER (AUTO-LOGIN)
+     * Updated to match your current users table columns:
+     * first_name (required), middle_name (optional), last_name (required), suffix (optional)
      */
     public function register(Request $request)
     {
         $validated = $request->validate([
-            'fullName' => ['required', 'string', 'max:255'],
-            'email'    => ['required', 'email', 'unique:users,email'],
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'first_name'  => ['required', 'string', 'max:255'],
+            'middle_name' => ['nullable', 'string', 'max:255'],
+            'last_name'   => ['required', 'string', 'max:255'],
+            'suffix'      => ['nullable', 'string', 'max:255'],
+
+            'email'       => ['required', 'email', 'unique:users,email'],
+            'password'    => ['required', 'string', 'min:8', 'confirmed'],
         ]);
 
+        // Build the `name` column (full display name)
+        $fullName = trim(collect([
+            $validated['first_name'] ?? null,
+            $validated['middle_name'] ?? null,
+            $validated['last_name'] ?? null,
+            $validated['suffix'] ?? null,
+        ])->filter(fn ($v) => $v !== null && trim($v) !== '')->implode(' '));
+
         $user = User::create([
-            'name'     => $validated['fullName'],
-            'email'    => trim($validated['email']),
-            'password' => Hash::make($validated['password']),
-            'role'     => 'employee',
+            'name'        => $fullName,
+            'first_name'  => trim($validated['first_name']),
+            'middle_name' => isset($validated['middle_name']) && trim($validated['middle_name']) !== '' ? trim($validated['middle_name']) : null,
+            'last_name'   => trim($validated['last_name']),
+            'suffix'      => isset($validated['suffix']) && trim($validated['suffix']) !== '' ? trim($validated['suffix']) : null,
+
+            'email'       => trim($validated['email']),
+            'password'    => Hash::make($validated['password']),
+            'role'        => 'employee',
 
             // existing fields you already added
-            'position' => null,
-            'unit'     => null,
-
-            // future fields (safe even if null in db)
-            // 'first_name' => null,
-            // 'middle_name' => null,
-            // 'last_name' => null,
-            // 'suffix' => null,
-            // 'section_head' => null,
-            // 'regional_director' => null,
+            'position'    => null,
+            'unit'        => null,
         ]);
 
         // ✅ create token so user is authenticated immediately after signup
@@ -99,9 +110,6 @@ class AuthController extends Controller
      */
     private function userPayload(User $user): array
     {
-        // If you already added an accessor `profile_photo_url`, this is safe:
-        // $user->profile_photo_url
-
         return [
             'id'    => $user->id,
             'name'  => $user->name,
@@ -112,7 +120,7 @@ class AuthController extends Controller
             'position' => $user->position,
             'unit'     => $user->unit,
 
-            // upcoming fields (won’t break if null / not filled)
+            // profile fields
             'first_name'        => $user->first_name ?? null,
             'middle_name'       => $user->middle_name ?? null,
             'last_name'         => $user->last_name ?? null,

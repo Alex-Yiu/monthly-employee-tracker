@@ -5,6 +5,20 @@ import { IconMenu2, IconX, IconLogout } from "@tabler/icons-react";
 import { AuthContext } from "../context/AuthContext";
 import LogoutModal from "../Modals/LogoutModal";
 
+// ✅ Helper to show Middle Initial (e.g., Alexander O. Otaza)
+const buildDisplayName = (user) => {
+  if (!user) return "Guest";
+
+  const fn = (user.first_name || "").trim();
+  const mn = (user.middle_name || "").trim();
+  const ln = (user.last_name || "").trim();
+  const sx = (user.suffix || "").trim();
+
+  const middleInitial = mn ? `${mn[0].toUpperCase()}.` : "";
+  const base = [fn, middleInitial, ln].filter(Boolean).join(" ");
+  return [base, sx].filter(Boolean).join(" ").trim() || "Guest";
+};
+
 export default function Navbar() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
@@ -48,6 +62,9 @@ export default function Navbar() {
     ? user.role.charAt(0).toUpperCase() + user.role.slice(1)
     : "User";
 
+  // ✅ Use formatted name first; fallback to user.name if needed
+  const displayName = buildDisplayName(user) || user?.name || "Guest";
+
   const navItems = [
     { path: "/", label: "Dashboard", adminOnly: false },
     { path: "/tracker", label: "Calendar", adminOnly: false },
@@ -62,14 +79,23 @@ export default function Navbar() {
         className={`
           fixed top-0 left-0 right-0 z-50
           transition-all duration-300 ease-out
-          ${isScrolled
-            ? "bg-white/70 backdrop-blur-xl border-b border-white/40 shadow-[0_8px_30px_rgba(0,0,0,0.08)]"
-            : "bg-white border-b border-gray-200 shadow-md"}
+          ${
+            isScrolled
+              ? "bg-white/70 backdrop-blur-xl border-b border-white/40 shadow-[0_8px_30px_rgba(0,0,0,0.08)]"
+              : "bg-white border-b border-gray-200 shadow-md"
+          }
         `}
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between">
-          <NavLink to="/" className="flex items-center gap-3 hover:opacity-90 transition-opacity">
-            <img src="/ocd_logo.svg" alt="OCD Logo" className="h-10 w-10 object-contain" />
+          <NavLink
+            to="/"
+            className="flex items-center gap-3 hover:opacity-90 transition-opacity"
+          >
+            <img
+              src="/ocd_logo.svg"
+              alt="OCD Logo"
+              className="h-10 w-10 object-contain"
+            />
             <div className="flex flex-col">
               <h1 className="text-base font-semibold text-gray-900 leading-tight">
                 Employee Monthly Tracker
@@ -91,12 +117,22 @@ export default function Navbar() {
                   >
                     {({ isActive }) => (
                       <>
-                        <span className={`${isActive ? "text-[#F28920]" : "group-hover:text-[#F28920]"}`}>
+                        <span
+                          className={`${
+                            isActive
+                              ? "text-[#F28920]"
+                              : "group-hover:text-[#F28920]"
+                          }`}
+                        >
                           {item.label}
                         </span>
                         <span
                           className={`absolute left-0 bottom-0 h-0.5 bg-[#F28920] transition-all duration-400 ease-out origin-left
-                            ${isActive ? "w-full scale-x-100" : "w-full scale-x-0 group-hover:scale-x-100"}`}
+                            ${
+                              isActive
+                                ? "w-full scale-x-100"
+                                : "w-full scale-x-0 group-hover:scale-x-100"
+                            }`}
                         />
                       </>
                     )}
@@ -106,7 +142,10 @@ export default function Navbar() {
             </nav>
 
             <div className="relative">
-              <button onClick={() => setIsProfileOpen(!isProfileOpen)} className="focus:outline-none">
+              <button
+                onClick={() => setIsProfileOpen(!isProfileOpen)}
+                className="focus:outline-none"
+              >
                 <img
                   src={profileImgSrc}
                   alt="Profile"
@@ -135,7 +174,8 @@ export default function Navbar() {
                       cursor-pointer
                     "
                   >
-                    <p className="font-medium">{user?.name || "Guest"}</p>
+                    {/* ✅ Updated to show middle initial */}
+                    <p className="font-medium">{displayName}</p>
                     <p className="text-xs text-gray-500">{roleDisplay}</p>
                   </button>
 
@@ -160,7 +200,11 @@ export default function Navbar() {
             className="md:hidden text-gray-700 hover:text-[#F28920] focus:outline-none transition-colors"
             aria-label="Toggle menu"
           >
-            {isMobileMenuOpen ? <IconX size={28} stroke={2} /> : <IconMenu2 size={28} stroke={2} />}
+            {isMobileMenuOpen ? (
+              <IconX size={28} stroke={2} />
+            ) : (
+              <IconMenu2 size={28} stroke={2} />
+            )}
           </button>
         </div>
 
@@ -168,7 +212,11 @@ export default function Navbar() {
           <div
             className={`
               md:hidden border-t shadow-lg animate-in slide-in-from-top duration-300
-              ${isScrolled ? "bg-white/75 backdrop-blur-xl border-white/40" : "bg-white border-gray-200"}
+              ${
+                isScrolled
+                  ? "bg-white/75 backdrop-blur-xl border-white/40"
+                  : "bg-white border-gray-200"
+              }
             `}
           >
             <div className="px-4 py-6 space-y-6">
@@ -185,12 +233,22 @@ export default function Navbar() {
                     >
                       {({ isActive }) => (
                         <>
-                          <span className={`${isActive ? "text-[#F28920]" : "group-hover:text-[#F28920]"}`}>
+                          <span
+                            className={`${
+                              isActive
+                                ? "text-[#F28920]"
+                                : "group-hover:text-[#F28920]"
+                            }`}
+                          >
                             {item.label}
                           </span>
                           <span
                             className={`absolute left-0 bottom-0 h-0.5 bg-[#F28920] transition-all duration-400 ease-out origin-left
-                              ${isActive ? "w-full scale-x-100" : "w-full scale-x-0 group-hover:scale-x-100"}`}
+                              ${
+                                isActive
+                                  ? "w-full scale-x-100"
+                                  : "w-full scale-x-0 group-hover:scale-x-100"
+                              }`}
                           />
                         </>
                       )}
@@ -207,7 +265,10 @@ export default function Navbar() {
                     className="h-10 w-10 rounded-full object-cover border-2 border-gray-200 shadow-sm"
                   />
                   <div>
-                    <p className="text-sm font-medium text-gray-900">{user?.name || "Guest"}</p>
+                    {/* ✅ Updated to show middle initial */}
+                    <p className="text-sm font-medium text-gray-900">
+                      {displayName}
+                    </p>
                     <p className="text-xs text-gray-500">{roleDisplay}</p>
                   </div>
                 </div>

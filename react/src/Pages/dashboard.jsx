@@ -15,6 +15,9 @@ import {
   IconDeviceLaptop,
 } from "@tabler/icons-react";
 
+// ✅ NEW
+import { getDashboardFilter, setDashboardFilter } from "../utils/dashboardFilterStorage";
+
 const MONTHS = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December",
@@ -73,10 +76,6 @@ function formatRangesShort(monthNumbers) {
     return `${MONTHS[sorted[0] - 1]} – ${MONTHS[sorted[sorted.length - 1] - 1]}`;
   }
 
-  // if not consecutive:
-  // - 1 month: "January"
-  // - 2 months: "January, March"
-  // - 3+ months: "January, March +1"
   if (sorted.length === 1) return MONTHS[sorted[0] - 1];
   if (sorted.length === 2) return `${MONTHS[sorted[0] - 1]}, ${MONTHS[sorted[1] - 1]}`;
   return `${MONTHS[sorted[0] - 1]}, ${MONTHS[sorted[1] - 1]} +${sorted.length - 2}`;
@@ -84,10 +83,19 @@ function formatRangesShort(monthNumbers) {
 
 export default function Dashboard() {
   const today = new Date();
-  const [selectedYear, setSelectedYear] = useState(today.getFullYear());
 
-  // ✅ multi-month selection (default: current month)
-  const [selectedMonths, setSelectedMonths] = useState([today.getMonth() + 1]);
+  // ✅ NEW: load stored filter once (fallback to current month/year)
+  const stored = getDashboardFilter();
+  const initialYear =
+    stored?.year && Number.isInteger(stored.year) ? stored.year : today.getFullYear();
+
+  const initialMonths =
+    Array.isArray(stored?.months) && stored.months.length
+      ? stored.months.filter((m) => Number.isInteger(m) && m >= 1 && m <= 12)
+      : [today.getMonth() + 1];
+
+  const [selectedYear, setSelectedYear] = useState(initialYear);
+  const [selectedMonths, setSelectedMonths] = useState(initialMonths);
 
   const [showYearDropdown, setShowYearDropdown] = useState(false);
   const [showMonthDropdown, setShowMonthDropdown] = useState(false);
@@ -146,17 +154,20 @@ export default function Dashboard() {
     return [...selectedMonths].sort((a, b) => a - b);
   }, [selectedMonths]);
 
-  // ✅ Header label: show full readable ranges + year
+  // ✅ NEW: persist filter while logged in
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    setDashboardFilter({ year: selectedYear, months: sortedMonths });
+  }, [isAuthenticated, selectedYear, sortedMonths]);
+
   const headerLabel = useMemo(() => {
     return formatRangesLong(sortedMonths, selectedYear);
   }, [sortedMonths, selectedYear]);
 
-  // ✅ Button label: compact but readable
   const monthButtonLabel = useMemo(() => {
     return formatRangesShort(sortedMonths);
   }, [sortedMonths]);
 
-  // Fetch ALL dashboard data in ONE call
   useEffect(() => {
     if (!isAuthenticated) return;
 
@@ -164,7 +175,6 @@ export default function Dashboard() {
       setLoading(true);
       setError(null);
 
-      // ✅ build months[]=YYYY-MM array for backend
       const monthsParam = sortedMonths.map((m) => {
         return `${selectedYear}-${String(m).padStart(2, "0")}`;
       });
@@ -218,10 +228,9 @@ export default function Dashboard() {
       <Navbar />
       <main className="bg-white min-h-screen pt-16 md:pt-20">
         <div className="max-w-7xl mx-auto px-6 py-8 space-y-10">
-          {/* Top bar with dropdown pickers */}
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
             <h1 className="text-2xl font-bold text-gray-900">
-              Dashboard Overview 
+              Dashboard Overview
             </h1>
 
             <div className="flex items-center gap-3">
@@ -282,7 +291,7 @@ export default function Dashboard() {
                 )}
               </div>
 
-              {/* ✅ Month Dropdown (multi-select) - improved UI/UX + NO horizontal scrollbar */}
+              {/* Month Dropdown */}
               <div className="relative min-w-40" ref={monthRef}>
                 <button
                   type="button"
@@ -325,7 +334,6 @@ export default function Dashboard() {
                         overflow-hidden
                       "
                     >
-                      {/* Quick actions (sticky) */}
                       <div className="sticky top-0 z-10 bg-gray-50/95 backdrop-blur border-b border-gray-200 p-2">
                         <div className="grid grid-cols-2 gap-2">
                           <button
@@ -371,7 +379,6 @@ export default function Dashboard() {
                         </div>
                       </div>
 
-                      {/* Month list (important: overflow-x-hidden to remove bottom horizontal scrollbar) */}
                       <div
                         className="max-h-72 overflow-y-auto overflow-x-hidden py-1"
                         role="listbox"
@@ -391,7 +398,7 @@ export default function Dashboard() {
                                 setSelectedMonths((prev) => {
                                   if (prev.includes(monthNum)) {
                                     const next = prev.filter((m) => m !== monthNum);
-                                    return next.length ? next : prev; // prevent empty selection
+                                    return next.length ? next : prev;
                                   }
                                   return [...prev, monthNum];
                                 });
@@ -426,7 +433,6 @@ export default function Dashboard() {
                         })}
                       </div>
 
-                      {/* Footer */}
                       <div className="border-t border-gray-200 px-3 py-2 text-xs text-gray-600 bg-white">
                         {sortedMonths.length === 12
                           ? "Showing: All months"
@@ -441,27 +447,9 @@ export default function Dashboard() {
 
           {/* Stat Cards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <StatCard
-              icon={IconDoorExit}
-              value={stats.on_leave || "0"}
-              label="On leave"
-              bgHex="#FEF1F8"
-              textHex="#E64444"
-            />
-            <StatCard
-              icon={IconPerspectiveOff}
-              value={stats.cto || "0"}
-              label="Compensatory time off"
-              bgHex="#ECFDF2"
-              textHex="#016630"
-            />
-            <StatCard
-              icon={IconUserOff}
-              value={stats.auto_offset || "0"}
-              label="Auto offset"
-              bgHex="#E1F1FF"
-              textHex="#4196E4"
-            />
+            <StatCard icon={IconDoorExit} value={stats.on_leave || "0"} label="On leave" bgHex="#FEF1F8" textHex="#E64444" />
+            <StatCard icon={IconPerspectiveOff} value={stats.cto || "0"} label="Compensatory time off" bgHex="#ECFDF2" textHex="#016630" />
+            <StatCard icon={IconUserOff} value={stats.auto_offset || "0"} label="Auto offset" bgHex="#E1F1FF" textHex="#4196E4" />
           </div>
 
           {/* Table Cards */}

@@ -46,8 +46,14 @@ export default function TableCard({
     title.includes("On leave (Not filed)") ||
     title.includes("Auto-offset (Not filed)");
 
-  // ✅ ONLY these two cards will have accordion behavior + leave badge
+  // ✅ Leave cards accordion + badge
   const isLeaveCard = title === "On leave" || title.includes("On leave (Not filed)");
+
+  // ✅ NEW: CTO card accordion + history
+  const isCtoCard = title === "CTO";
+
+  // ✅ Accordion applies to Leave + CTO
+  const hasAccordion = isLeaveCard || isCtoCard;
 
   const [expandedId, setExpandedId] = useState(null);
 
@@ -85,8 +91,6 @@ export default function TableCard({
   const normalize = (s = "") => s.toString().trim().toLowerCase();
 
   const getFullNameForSort = (row) => {
-    // Your format is usually "Last, First Middle"
-    // We'll sort by last name first, then the rest.
     const { lastName, rest } = getNameParts(row?.name || "");
     return `${normalize(lastName)}|${normalize(rest)}`;
   };
@@ -96,18 +100,9 @@ export default function TableCard({
 
     const byTotalAsc = (a, b) => (a.total || 0) - (b.total || 0);
     const byTotalDesc = (a, b) => (b.total || 0) - (a.total || 0);
-    const byNameAsc = (a, b) => {
-      const na = getFullNameForSort(a);
-      const nb = getFullNameForSort(b);
-      return na.localeCompare(nb);
-    };
-    const byNameDesc = (a, b) => {
-      const na = getFullNameForSort(a);
-      const nb = getFullNameForSort(b);
-      return nb.localeCompare(na);
-    };
+    const byNameAsc = (a, b) => getFullNameForSort(a).localeCompare(getFullNameForSort(b));
+    const byNameDesc = (a, b) => getFullNameForSort(b).localeCompare(getFullNameForSort(a));
 
-    // tie-breakers: if equal, fall back to name asc so list is stable
     const withTie = (primaryFn) => (a, b) => {
       const r = primaryFn(a, b);
       if (r !== 0) return r;
@@ -117,29 +112,52 @@ export default function TableCard({
     if (sortMode === SORTS.TOTAL_ASC) return list.sort(withTie(byTotalAsc));
     if (sortMode === SORTS.NAME_ASC) return list.sort(withTie(byNameAsc));
     if (sortMode === SORTS.NAME_DESC) return list.sort(withTie(byNameDesc));
-    return list.sort(withTie(byTotalDesc)); // default
+    return list.sort(withTie(byTotalDesc));
   }, [data, sortMode]);
 
+  // =========================
+  // Leave helpers (existing)
+  // =========================
   const renderLeaveType = (leaveType, leaveOther) => {
     if (!leaveType) return null;
     if (leaveType === "Others") return (leaveOther || "").trim() || "Others";
     return leaveType;
   };
 
-  // ✅ Badge text beside name (uses latest only)
   const getLatestLeaveLabel = (row) => {
     const latest = row?.latest;
     return renderLeaveType(latest?.leave_type, latest?.leave_type_other);
   };
 
-  const renderHistory = (row) => {
+  // =========================
+  // ✅ CTO helpers (NEW)
+  // =========================
+  const getCtoEntryType = (e) => {
+    // backend can send type or status (you showed both)
+    const t = (e?.type || e?.status || "").toString().trim().toLowerCase();
+    if (t === "auto_offset" || t === "auto-offset") return "auto_offset";
+    if (t === "cto") return "cto";
+    return t || "cto";
+  };
+
+  const formatCtoEntryLabel = (e) => {
+    const t = getCtoEntryType(e);
+    return t === "auto_offset" ? "Auto-Offset" : "CTO";
+  };
+
+  const getLatestCtoHasAutoOffset = (row) => {
+    const latest = row?.latest;
+    const t = getCtoEntryType(latest);
+    return t === "auto_offset";
+  };
+
+  // =========================
+  // History renderers
+  // =========================
+  const renderLeaveHistory = (row) => {
     const entries = row.entries || [];
     if (entries.length === 0) {
-      return (
-        <div className="px-6 py-4 text-sm text-gray-500">
-          No leave history found.
-        </div>
-      );
+      return <div className="px-6 py-4 text-sm text-gray-500">No leave history found.</div>;
     }
 
     return (
@@ -183,6 +201,67 @@ export default function TableCard({
     );
   };
 
+  const renderCtoHistory = (row) => {
+    const entries = row.entries || [];
+    if (entries.length === 0) {
+      return <div className="px-6 py-4 text-sm text-gray-500">No CTO history found.</div>;
+    }
+
+    return (
+      <div className="px-6 pb-5">
+        <div className="mt-3 rounded-lg border border-gray-200 overflow-hidden">
+          <div className="bg-gray-50 px-4 py-2 text-xs font-semibold text-gray-600 uppercase tracking-wide">
+            CTO History
+          </div>
+
+          <div className="divide-y divide-gray-200">
+            {entries.map((e, idx) => {
+              const dateText = e.date ? format(new Date(e.date), "MMM d, yyyy") : "—";
+              const type = getCtoEntryType(e);
+              const label = formatCtoEntryLabel(e);
+
+              return (
+                <div key={idx} className="px-4 py-3 bg-white">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="text-sm font-medium text-gray-900">{label}</p>
+
+                        {/* ✅ ONLY show badge for Auto-Offset (no redundant CTO badge) */}
+                        {type === "auto_offset" ? (
+                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                            Auto-Offset
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <p className="text-xs text-gray-500 mt-0.5">{dateText}</p>
+
+                      {e.remarks ? (
+                        <p className="text-sm text-gray-700 mt-2 wrap-break-word">
+                          <span className="font-medium">Remarks:</span> {e.remarks}
+                        </p>
+                      ) : null}
+                    </div>
+
+                    {e.has_attachment ? (
+                      <span className="shrink-0 text-[11px] px-2 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200">
+                        Attachment
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // =========================
+  // Sort menu UI
+  // =========================
   const SortItem = ({ active, icon, label, onClick }) => (
     <button
       type="button"
@@ -295,20 +374,21 @@ export default function TableCard({
                 let rowBgClass = "";
                 let textClass = "text-gray-900";
 
+                // ✅ smoother highlight (same meaning/colors, just softer)
                 if (title === "CTO") {
                   if ((row.total || 0) >= 5) {
-                    rowBgClass = "bg-red-100/80";
-                    textClass = "text-red-800 font-semibold";
+                    rowBgClass = "bg-red-50/70";
+                    textClass = "text-red-700 font-semibold";
                   } else if ((row.total || 0) === 4) {
-                    rowBgClass = "bg-amber-100/80";
-                    textClass = "text-amber-800 font-semibold";
+                    rowBgClass = "bg-amber-50/70";
+                    textClass = "text-amber-700 font-semibold";
                   }
                 } else if (isWarningTable) {
                   if ((row.total || 0) >= 5) {
-                    rowBgClass = "bg-red-50";
+                    rowBgClass = "bg-red-50/60";
                     textClass = "text-red-700";
                   } else if ((row.total || 0) === 4) {
-                    rowBgClass = "bg-amber-50";
+                    rowBgClass = "bg-amber-50/60";
                     textClass = "text-amber-700";
                   }
                 }
@@ -317,9 +397,14 @@ export default function TableCard({
 
                 const rowId = row.employee_id || row.id || row.name || index;
                 const isOpen = expandedId === rowId;
-                const rowClickable = isLeaveCard;
 
+                const rowClickable = hasAccordion;
+
+                // Leave badge: show latest leave type
                 const leaveBadge = isLeaveCard ? getLatestLeaveLabel(row) : null;
+
+                // ✅ CTO badge: ONLY show Auto-Offset badge if latest is auto_offset
+                const showAutoOffsetBadge = isCtoCard ? getLatestCtoHasAutoOffset(row) : false;
 
                 return (
                   <React.Fragment key={rowId}>
@@ -331,11 +416,11 @@ export default function TableCard({
                         if (!rowClickable) return;
                         setExpandedId(isOpen ? null : rowId);
                       }}
-                      title={rowClickable ? "Click to view leave history" : undefined}
+                      title={rowClickable ? "Click to view history" : undefined}
                     >
                       <td className={`px-6 py-4 whitespace-nowrap text-sm ${textClass}`}>
                         <div className="flex items-center gap-2">
-                          {isLeaveCard ? (
+                          {hasAccordion ? (
                             isOpen ? (
                               <IconChevronUp size={18} className="text-gray-400" />
                             ) : (
@@ -349,9 +434,17 @@ export default function TableCard({
                               {rest ? `, ${rest}` : ""}
                             </span>
 
+                            {/* Leave badge */}
                             {leaveBadge ? (
                               <span className="shrink-0 text-[11px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 border border-gray-200">
                                 {leaveBadge}
+                              </span>
+                            ) : null}
+
+                            {/* ✅ CTO: only auto-offset indicator */}
+                            {showAutoOffsetBadge ? (
+                              <span className="shrink-0 text-[11px] px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                                Auto-Offset
                               </span>
                             ) : null}
                           </div>
@@ -363,10 +456,12 @@ export default function TableCard({
                       </td>
                     </tr>
 
-                    {isLeaveCard && isOpen && (
+                    {/* ✅ History drawer */}
+                    {hasAccordion && isOpen && (
                       <tr className="bg-white">
                         <td colSpan={2} className="p-0">
-                          {renderHistory(row)}
+                          {isLeaveCard ? renderLeaveHistory(row) : null}
+                          {isCtoCard ? renderCtoHistory(row) : null}
                         </td>
                       </tr>
                     )}
@@ -386,5 +481,5 @@ export default function TableCard({
         )}
       </div>
     </div>
-  )
+  );
 }

@@ -15,6 +15,9 @@ import { IconChevronLeft, IconChevronRight, IconFilter } from "@tabler/icons-rea
 import api from "../api/axios";
 import { AuthContext } from "../context/AuthContext";
 
+// ✅ only READ dashboard filter (do NOT overwrite it)
+import { getDashboardFilter } from "../utils/dashboardFilterStorage";
+
 const STATUS_OPTIONS = [
   { label: "On duty", color: "#7F4F24", value: "on_duty" },
   { label: "Compensatory time off (CTO)", color: "#016630", value: "cto" },
@@ -31,10 +34,27 @@ const MONTHS = [
 
 export default function Tracker() {
   const today = new Date();
-  const [currentMonth, setCurrentMonth] = useState(startOfMonth(today));
+
+  // ✅ Start tracker month based on saved Dashboard filter (read-only)
+  const initialMonth = (() => {
+    const stored = getDashboardFilter();
+    const year =
+      stored?.year && Number.isInteger(stored.year) ? stored.year : today.getFullYear();
+
+    const months =
+      Array.isArray(stored?.months) && stored.months.length
+        ? stored.months.filter((m) => Number.isInteger(m) && m >= 1 && m <= 12)
+        : [today.getMonth() + 1];
+
+    // Use the latest selected month so it "feels" natural (Jan–Feb opens Feb)
+    const latest = Math.max(...months);
+    return startOfMonth(new Date(year, latest - 1, 1));
+  })();
+
+  const [currentMonth, setCurrentMonth] = useState(initialMonth);
 
   const [entriesByDate, setEntriesByDate] = useState({});
-  const [holidaysByDate, setHolidaysByDate] = useState({}); // ✅ NEW
+  const [holidaysByDate, setHolidaysByDate] = useState({});
 
   const [employees, setEmployees] = useState([]);
   const [selectedDate, setSelectedDate] = useState(null);
@@ -85,7 +105,6 @@ export default function Tracker() {
     }
   }, [currentMonth]);
 
-  // ✅ NEW: fetch holidays for current month
   const fetchHolidays = useCallback(async () => {
     try {
       const monthStr = format(currentMonth, "yyyy-MM");
@@ -94,7 +113,7 @@ export default function Tracker() {
       const normalized = {};
       if (Array.isArray(res.data)) {
         res.data.forEach((h) => {
-          const key = h.date; // "YYYY-MM-DD"
+          const key = h.date;
           if (!normalized[key]) normalized[key] = [];
           normalized[key].push(h);
         });
@@ -401,7 +420,7 @@ export default function Tracker() {
               {days.map((day) => {
                 const dateKey = format(day, "yyyy-MM-dd");
                 const dayEntries = entriesByDate[dateKey] || [];
-                const dayHolidays = holidaysByDate[dateKey] || []; // ✅ NEW
+                const dayHolidays = holidaysByDate[dateKey] || [];
 
                 return (
                   <CalendarCell
@@ -420,24 +439,25 @@ export default function Tracker() {
           </div>
         </div>
 
-      {isAdmin && (
-        <AddEntryModal
-          isOpen={isModalOpen}
-          onClose={closeModal}
-          onSave={saveEntry}
-          selectedDate={selectedDate}
-          entryToEdit={entryToEdit}
-          editIndex={editIndex}
-          employees={employees}
-          canManageHolidays={isAdmin}
-          holidays={
-            selectedDate
-              ? (holidaysByDate[format(selectedDate, "yyyy-MM-dd")] || [])
-              : []
-          }
-          onHolidayChanged={fetchHolidays}
-    />
-  )}
+        {isAdmin && (
+          <AddEntryModal
+            isOpen={isModalOpen}
+            onClose={closeModal}
+            onSave={saveEntry}
+            selectedDate={selectedDate}
+            entryToEdit={entryToEdit}
+            editIndex={editIndex}
+            employees={employees}
+            canManageHolidays={isAdmin}
+            holidays={
+              selectedDate
+                ? (holidaysByDate[format(selectedDate, "yyyy-MM-dd")] || [])
+                : []
+            }
+            onHolidayChanged={fetchHolidays}
+          />
+        )}
+
         {isAdmin && (
           <ConfirmationModal
             isOpen={isConfirmOpen}

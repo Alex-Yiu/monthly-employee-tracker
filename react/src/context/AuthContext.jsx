@@ -50,6 +50,10 @@ export const AuthProvider = ({ children }) => {
 
     localStorage.removeItem("user");
     localStorage.removeItem("token");
+    
+      // ✅ optional but recommended
+    localStorage.removeItem("dashboard_filter_v1");
+
     setUser(null);
   };
 

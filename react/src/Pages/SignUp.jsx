@@ -6,15 +6,23 @@ import api from "../api/axios";
 import { AuthContext } from "../context/AuthContext";
 
 export default function SignUp() {
-  const [fullName, setFullName] = useState("");
+  // ✅ Split name fields (middle + suffix optional)
+  const [firstName, setFirstName] = useState("");
+  const [middleName, setMiddleName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [suffix, setSuffix] = useState("");
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
+
   const navigate = useNavigate();
   const { login } = useContext(AuthContext);
 
@@ -82,12 +90,29 @@ export default function SignUp() {
     checkPasswordMatch(confirm);
   };
 
-  const handleFullNameChange = (e) => {
+  // ✅ Only allow letters, spaces, hyphens, apostrophes (suffix allows dot too)
+  const handleNameChange = (setter) => (e) => {
     const value = e.target.value;
-    // Only allow letters, spaces, hyphens, apostrophes
     if (/^[a-zA-Z\s\-']*$/.test(value)) {
-      setFullName(value);
+      setter(value);
     }
+  };
+
+  const handleSuffixChange = (e) => {
+    const value = e.target.value;
+    if (/^[a-zA-Z0-9\s\-'.]*$/.test(value)) {
+      setSuffix(value);
+    }
+  };
+
+  const buildFullName = () => {
+    const parts = [
+      firstName?.trim(),
+      middleName?.trim(),
+      lastName?.trim(),
+      suffix?.trim(),
+    ].filter(Boolean);
+    return parts.join(" ");
   };
 
   const handleSignup = async (e) => {
@@ -95,6 +120,12 @@ export default function SignUp() {
     setLoading(true);
     setErrorMsg("");
     setSuccessMsg("");
+
+    if (!firstName.trim() || !lastName.trim()) {
+      setErrorMsg("First Name and Last Name are required.");
+      setLoading(false);
+      return;
+    }
 
     if (password !== confirmPassword) {
       setErrorMsg("Passwords do not match");
@@ -112,53 +143,46 @@ export default function SignUp() {
 
     try {
       const response = await api.post("/register", {
-        fullName,
+        first_name: firstName.trim(),
+        middle_name: middleName.trim() || null,
+        last_name: lastName.trim(),
+        suffix: suffix.trim() || null,
+        name: buildFullName(),
         email,
         password,
         password_confirmation: confirmPassword,
       });
 
-      // ✅ Your updated AuthController now returns { token, user }
       const token = response.data?.token;
       const rawUser = response.data?.user;
 
       if (!token || !rawUser) {
-        // Safety fallback if backend response isn't what we expect
-        throw new Error("Missing token/user in register response. Check API response.");
+        throw new Error(
+          "Missing token/user in register response. Check API response."
+        );
       }
 
-      // ✅ ensure full user object (including role fallback)
-      const userData = {
-        ...rawUser,
-        role: rawUser.role || "employee",
-      };
-
-      // ✅ IMPORTANT: store BOTH user + token via AuthContext
-      // (AuthContext.login(userData, token) saves to localStorage + state)
+      const userData = { ...rawUser, role: rawUser.role || "employee" };
       login(userData, token);
 
-      // Show success message
       setSuccessMsg("Account created successfully! Logging you in...");
-
-      // Delay redirect slightly
-      setTimeout(() => {
-        navigate("/");
-      }, 2500);
+      setTimeout(() => navigate("/"), 2500);
     } catch (err) {
       console.error("Signup failed:", err.response?.data || err.message);
 
       let msg = "Signup failed. Please try again.";
 
-      // If we threw our own error above
-      if (err instanceof Error && !err.response) {
-        msg = err.message;
-      }
+      if (err instanceof Error && !err.response) msg = err.message;
 
       if (err.response?.data?.errors) {
         const errors = err.response.data.errors;
         if (errors.email) msg = errors.email[0];
         else if (errors.password) msg = errors.password[0];
-        else if (errors.fullName) msg = errors.fullName[0];
+        else if (errors.first_name) msg = errors.first_name[0];
+        else if (errors.last_name) msg = errors.last_name[0];
+        else if (errors.middle_name) msg = errors.middle_name[0];
+        else if (errors.suffix) msg = errors.suffix[0];
+        else if (errors.name) msg = errors.name[0];
       } else if (err.response?.data?.message) {
         msg = err.response.data.message;
       }
@@ -168,6 +192,9 @@ export default function SignUp() {
       setLoading(false);
     }
   };
+
+  const inputClass =
+    "w-full px-5 py-3.5 border border-gray-300 rounded-[12px] focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-200 transition-all bg-[#F5F7F9] text-sm disabled:opacity-60 disabled:cursor-not-allowed placeholder:text-gray-500 shadow-none";
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-white overflow-hidden relative">
@@ -198,7 +225,7 @@ export default function SignUp() {
       )}
 
       {/* Left Side - White Form Panel */}
-      <div className="md:w-1/2 flex flex-col justify-center items-center px-6 md:px-12 lg:px-16 bg-white h-screen md:h-auto relative">
+      <div className="md:w-1/2 flex flex-col justify-center items-center px-6 md:px-12 lg:px-16 bg-white min-h-screen md:min-h-0 relative">
         {/* Logo + Title - top-left */}
         <div className="absolute top-6 left-6 md:top-8 md:left-8 lg:top-10 lg:left-10 z-10">
           <div className="flex items-center gap-3 opacity-90">
@@ -217,8 +244,8 @@ export default function SignUp() {
         </div>
 
         {/* Form content */}
-        <div className="w-full max-w-md mt-20 md:mt-24 lg:mt-28">
-          <div className="text-center mb-8">
+        <div className="w-full max-w-lg mt-20 md:mt-24 lg:mt-28">
+          <div className="text-center mb-7">
             <h1 className="text-3xl md:text-4xl font-made-outer-sans-regular text-gray-900 mb-2">
               Create your account
             </h1>
@@ -228,25 +255,66 @@ export default function SignUp() {
           </div>
 
           <form onSubmit={handleSignup} className="space-y-5">
-            <input
-              type="text"
-              value={fullName}
-              onChange={handleFullNameChange}
-              required
-              disabled={loading}
-              className="w-full px-5 py-3.5 border border-gray-300 rounded-[10px] focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-200 transition-all bg-[#F5F7F9] text-sm disabled:opacity-60 disabled:cursor-not-allowed placeholder:text-gray-500 shadow-none"
-              placeholder="Full Name"
-            />
+            {/* ✅ Name section label */}
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-semibold text-gray-800">Name details</p>
+            </div>
 
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              disabled={loading}
-              className="w-full px-5 py-3.5 border border-gray-300 rounded-[10px] focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-200 transition-all bg-[#F5F7F9] text-sm disabled:opacity-60 disabled:cursor-not-allowed placeholder:text-gray-500 shadow-none"
-              placeholder="Email address"
-            />
+            {/* ✅ Improved placement: 2 columns on desktop */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <input
+                type="text"
+                value={firstName}
+                onChange={handleNameChange(setFirstName)}
+                required
+                disabled={loading}
+                className={inputClass}
+                placeholder="First Name *"
+              />
+
+              <input
+                type="text"
+                value={middleName}
+                onChange={handleNameChange(setMiddleName)}
+                disabled={loading}
+                className={inputClass}
+                placeholder="Middle Name (Optional)"
+              />
+
+              <input
+                type="text"
+                value={lastName}
+                onChange={handleNameChange(setLastName)}
+                required
+                disabled={loading}
+                className={inputClass}
+                placeholder="Last Name *"
+              />
+
+              <input
+                type="text"
+                value={suffix}
+                onChange={handleSuffixChange}
+                disabled={loading}
+                className={inputClass}
+                placeholder="Suffix (Optional) e.g., Jr., III"
+              />
+            </div>
+
+            <div>
+              <p className="text-sm font-semibold text-gray-800 mb-2">
+                Account details
+              </p>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                disabled={loading}
+                className={inputClass}
+                placeholder="Email address"
+              />
+            </div>
 
             <div>
               <div className="relative">
@@ -256,7 +324,7 @@ export default function SignUp() {
                   onChange={handlePasswordChange}
                   required
                   disabled={loading}
-                  className="w-full px-5 py-3.5 border border-gray-300 rounded-[10px] focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-200 transition-all bg-[#F5F7F9] text-sm pr-14 disabled:opacity-60 disabled:cursor-not-allowed placeholder:text-gray-500 shadow-none"
+                  className={`${inputClass} pr-14`}
                   placeholder="Password"
                 />
                 <button
@@ -265,7 +333,11 @@ export default function SignUp() {
                   disabled={loading}
                   className="absolute inset-y-0 right-5 flex items-center text-gray-500 hover:text-gray-700 transition-colors disabled:opacity-50"
                 >
-                  {showPassword ? <IconEyeOff size={20} /> : <IconEye size={20} />}
+                  {showPassword ? (
+                    <IconEyeOff size={20} />
+                  ) : (
+                    <IconEye size={20} />
+                  )}
                 </button>
               </div>
 
@@ -306,7 +378,7 @@ export default function SignUp() {
                   onChange={handleConfirmPasswordChange}
                   required
                   disabled={loading}
-                  className="w-full px-5 py-3.5 border border-gray-300 rounded-[10px] focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-200 transition-all bg-[#F5F7F9] text-sm pr-14 disabled:opacity-60 disabled:cursor-not-allowed placeholder:text-gray-500 shadow-none"
+                  className={`${inputClass} pr-14`}
                   placeholder="Confirm Password"
                 />
                 <button
@@ -315,7 +387,11 @@ export default function SignUp() {
                   disabled={loading}
                   className="absolute inset-y-0 right-5 flex items-center text-gray-500 hover:text-gray-700 transition-colors disabled:opacity-50"
                 >
-                  {showConfirmPassword ? <IconEyeOff size={20} /> : <IconEye size={20} />}
+                  {showConfirmPassword ? (
+                    <IconEyeOff size={20} />
+                  ) : (
+                    <IconEye size={20} />
+                  )}
                 </button>
               </div>
 
@@ -332,16 +408,24 @@ export default function SignUp() {
             </div>
 
             {errorMsg && (
-              <p className="text-red-600 text-sm text-center font-medium">{errorMsg}</p>
+              <div className="px-4 py-3 rounded-xl bg-red-50 border border-red-200">
+                <p className="text-red-700 text-sm text-center font-medium">
+                  {errorMsg}
+                </p>
+              </div>
             )}
 
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-orange-500 text-white py-3.5 rounded-[10px] font-bold text-base hover:bg-orange-600 transition-colors shadow-lg disabled:opacity-60 disabled:cursor-not-allowed mt-2"
+              className="w-full bg-orange-500 text-white py-3.5 rounded-xl font-bold text-base hover:bg-orange-600 transition-colors shadow-lg disabled:opacity-60 disabled:cursor-not-allowed mt-2"
             >
               Sign Up
             </button>
+
+            <p className="text-xs text-gray-500 text-center -mt-1">
+              By signing up, you agree to the system’s basic usage policies.
+            </p>
           </form>
 
           <div className="mt-6 text-center text-gray-600 text-sm">
