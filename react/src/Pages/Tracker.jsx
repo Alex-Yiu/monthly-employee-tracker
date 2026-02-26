@@ -55,6 +55,7 @@ export default function Tracker() {
 
   const [entriesByDate, setEntriesByDate] = useState({});
   const [holidaysByDate, setHolidaysByDate] = useState({});
+  const [alertsByDate, setAlertsByDate] = useState({}); // ✅ NEW
 
   const [employees, setEmployees] = useState([]);
   const [selectedDate, setSelectedDate] = useState(null);
@@ -124,10 +125,31 @@ export default function Tracker() {
     }
   }, [currentMonth]);
 
+  // ✅ NEW: fetch alerts (public read, like holidays)
+  const fetchAlerts = useCallback(async () => {
+    try {
+      const monthStr = format(currentMonth, "yyyy-MM");
+      const res = await api.get(`/alerts?month=${monthStr}`);
+
+      const normalized = {};
+      if (Array.isArray(res.data)) {
+        res.data.forEach((a) => {
+          const key = a.date;
+          if (!normalized[key]) normalized[key] = [];
+          normalized[key].push(a); // should be 0..1 per date (backend unique)
+        });
+      }
+      setAlertsByDate(normalized);
+    } catch (err) {
+      console.error("Failed to load alerts:", err);
+    }
+  }, [currentMonth]);
+
   useEffect(() => {
     fetchEntries();
     fetchHolidays();
-  }, [fetchEntries, fetchHolidays]);
+    fetchAlerts(); // ✅ NEW
+  }, [fetchEntries, fetchHolidays, fetchAlerts]);
 
   const monthStart = startOfMonth(currentMonth);
   const monthEnd = endOfMonth(currentMonth);
@@ -150,7 +172,7 @@ export default function Tracker() {
   const isCurrentMonthToday = isSameMonth(currentMonth, today);
 
   const openModal = (date, entry = null, index = null) => {
-    if (!isAdmin) return;
+    if (!isAdmin) return; // ✅ admin-only add/edit (employees cannot add alerts either)
     setSelectedDate(date);
     setEntryToEdit(entry);
     setEditIndex(index);
@@ -421,6 +443,7 @@ export default function Tracker() {
                 const dateKey = format(day, "yyyy-MM-dd");
                 const dayEntries = entriesByDate[dateKey] || [];
                 const dayHolidays = holidaysByDate[dateKey] || [];
+                const dayAlerts = alertsByDate[dateKey] || []; // ✅ NEW
 
                 return (
                   <CalendarCell
@@ -428,6 +451,7 @@ export default function Tracker() {
                     date={day}
                     entries={dayEntries}
                     holidays={dayHolidays}
+                    alerts={dayAlerts} // ✅ NEW
                     filterStatus={filterStatus}
                     onClick={isAdmin ? () => openModal(day) : undefined}
                     onDelete={isAdmin ? (index) => requestDelete(dateKey, index) : undefined}
@@ -455,6 +479,18 @@ export default function Tracker() {
                 : []
             }
             onHolidayChanged={fetchHolidays}
+
+            // ✅ NEW: Alerts wiring (admin-only)
+            canManageAlerts={isAdmin}
+            alerts={
+              selectedDate
+                ? (alertsByDate[format(selectedDate, "yyyy-MM-dd")] || [])
+                : []
+            }
+            onCreateAlert={(payload) => api.post("/alerts", payload)}
+            onUpdateAlert={(id, payload) => api.put(`/alerts/${id}`, payload)}
+            onDeleteAlert={(id) => api.delete(`/alerts/${id}`)}
+            onAlertChanged={fetchAlerts}
           />
         )}
 

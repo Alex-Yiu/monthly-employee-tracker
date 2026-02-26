@@ -9,9 +9,11 @@ use App\Http\Controllers\Api\ActivityLogController;
 use App\Http\Controllers\Api\ProfilePhotoController;
 use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\CompanyHolidayController;
+use App\Http\Controllers\Api\CompanyAlertController;
 
 // ✅ PUBLIC: holidays visible without auth
 Route::get('/holidays', [CompanyHolidayController::class, 'index']);
+Route::get('/alerts', [CompanyAlertController::class, 'index']);
 
 // Auth
 Route::post('/login', [AuthController::class, 'login']);
@@ -51,4 +53,8 @@ Route::middleware('auth:sanctum')->group(function () {
     // Profile
     Route::post('/profile/photo', [ProfilePhotoController::class, 'update']);
     Route::put('/profile', [ProfileController::class, 'update']);
+
+    Route::post('/alerts', [CompanyAlertController::class, 'store']);
+    Route::put('/alerts/{id}', [CompanyAlertController::class, 'update']);
+    Route::delete('/alerts/{id}', [CompanyAlertController::class, 'destroy']);
 });

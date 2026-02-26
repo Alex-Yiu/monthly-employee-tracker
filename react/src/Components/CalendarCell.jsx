@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from "react";
 import { format } from "date-fns";
-import { IconNote, IconCalendarEvent, IconX } from "@tabler/icons-react";
+import { IconNote, IconCalendarEvent, IconX, IconAlertTriangle } from "@tabler/icons-react"; // ✅ changed
 
 export default function CalendarCell({
   date,
   entries = [],
   holidays = [],
+  alerts = [], // ✅ NEW
   filterStatus = "all",
   onClick,
   onDelete,
@@ -16,8 +17,10 @@ export default function CalendarCell({
   const isCurrentDay = format(date, "yyyy-MM-dd") === format(today, "yyyy-MM-dd");
 
   const [showHolidays, setShowHolidays] = useState(false);
+  const [showAlerts, setShowAlerts] = useState(false); // ✅ NEW
 
   const hasHolidays = holidays.length > 0;
+  const hasAlerts = alerts.length > 0; // ✅ NEW (should be 0 or 1)
 
   const filteredEntries = useMemo(() => {
     if (filterStatus === "all") return entries;
@@ -40,8 +43,22 @@ export default function CalendarCell({
 
   const toggleHolidayView = (e) => {
     e.stopPropagation();
+    setShowAlerts(false);
     setShowHolidays((v) => !v);
   };
+
+  const toggleAlertView = (e) => {
+    e.stopPropagation();
+    setShowHolidays(false);
+    setShowAlerts((v) => !v);
+  };
+
+  const alertType = alerts?.[0]?.type; // 'blue' | 'red'
+  const alertColor = alertType === "red" ? "#E64444" : "#4196E4"; // ✅ match your colors
+  const alertBgSoft =
+    alertType === "red"
+      ? "bg-[#E64444]/10 border-[#E64444]/20 text-[#B91C1C]"
+      : "bg-[#4196E4]/10 border-[#4196E4]/20 text-[#1D4ED8]";
 
   return (
     <div
@@ -57,29 +74,83 @@ export default function CalendarCell({
           {dayNumber}
         </div>
 
-        {/* ✅ Holiday indicator (employees + admin can click) */}
-        {hasHolidays && (
-          <button
-            type="button"
-            onClick={toggleHolidayView}
-            className={`
-              flex items-center gap-1 px-2 py-1 rounded-full text-xs font-semibold
-              border transition-colors
-              ${showHolidays
-                ? "bg-[#F28920] text-white border-[#F28920]"
-                : "bg-white text-[#F28920] border-[#F28920]/40 hover:border-[#F28920]"}
-            `}
-            title="View holidays"
-          >
-            <IconCalendarEvent size={14} />
-            {holidays.length}
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {/* ✅ Alert indicator */}
+          {hasAlerts && (
+            <button
+              type="button"
+              onClick={toggleAlertView}
+              className={`
+                flex items-center gap-1 px-2 py-1 rounded-full text-xs font-semibold
+                border transition-colors
+                ${showAlerts ? "text-white" : "bg-white"}
+              `}
+              style={{
+                borderColor: `${alertColor}66`,
+                backgroundColor: showAlerts ? alertColor : "white",
+                color: showAlerts ? "white" : alertColor,
+              }}
+              title="View alert"
+            >
+              <IconAlertTriangle size={14} /> {/* ✅ changed */}
+              1
+            </button>
+          )}
+
+          {/* ✅ Holiday indicator */}
+          {hasHolidays && (
+            <button
+              type="button"
+              onClick={toggleHolidayView}
+              className={`
+                flex items-center gap-1 px-2 py-1 rounded-full text-xs font-semibold
+                border transition-colors
+                ${
+                  showHolidays
+                    ? "bg-[#F28920] text-white border-[#F28920]"
+                    : "bg-white text-[#F28920] border-[#F28920]/40 hover:border-[#F28920]"
+                }
+              `}
+              title="View holidays"
+            >
+              <IconCalendarEvent size={14} />
+              {holidays.length}
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="mt-2 space-y-1">
-        {/* ✅ If holiday view is ON: hide entries, show holidays */}
-        {showHolidays ? (
+        {/* ✅ If alert view is ON: hide entries, show alert */}
+        {showAlerts ? (
+          <div className="space-y-1">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-semibold text-gray-700">Alert</p>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowAlerts(false);
+                }}
+                className="p-1 rounded hover:bg-gray-100"
+                title="Close alert view"
+              >
+                <IconX size={14} />
+              </button>
+            </div>
+
+            {alerts.map((a) => (
+              <div
+                key={a.id}
+                className={`px-2 py-1 rounded-md text-xs border truncate ${alertBgSoft}`}
+                title={a.remarks || (a.type === "red" ? "Red alert" : "Blue alert")}
+              >
+                <span className="font-semibold mr-2">{a.type === "red" ? "Red" : "Blue"}</span>
+                {a.remarks || "—"}
+              </div>
+            ))}
+          </div>
+        ) : showHolidays ? (
           <div className="space-y-1">
             <div className="flex items-center justify-between">
               <p className="text-xs font-semibold text-gray-700">Holidays</p>
@@ -148,11 +219,12 @@ export default function CalendarCell({
               );
             })}
 
-            {/* Optional helper: if no entries but there are holidays, hint the user */}
             {filteredEntries.length === 0 && hasHolidays && (
-              <p className="text-[11px] text-gray-400 italic mt-1">
-                Holiday available
-              </p>
+              <p className="text-[11px] text-gray-400 italic mt-1">Holiday available</p>
+            )}
+
+            {filteredEntries.length === 0 && hasAlerts && (
+              <p className="text-[11px] text-gray-400 italic mt-1">Alert available</p>
             )}
           </>
         )}

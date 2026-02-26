@@ -2,19 +2,27 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import Modal from "react-modal";
 import { format } from "date-fns";
-import { IconEdit, IconSearch, IconTrash, IconPlus, IconPencil, IconX } from "@tabler/icons-react";
+import {
+  IconEdit,
+  IconSearch,
+  IconTrash,
+  IconPlus,
+  IconPencil,
+  IconX,
+  IconAlertTriangle, // ✅ UPDATED (was IconBellRinging)
+} from "@tabler/icons-react";
 import api from "../api/axios";
-import Toast from "../Components/Toast"; // ✅ uses your Toast.jsx
+import Toast from "../Components/Toast";
 
 Modal.setAppElement("#root");
 
 const STATUS_OPTIONS = [
   { label: "On duty", color: "#7F4F24" },
-  { label: "CTO", color: "#016630" }, // ✅ shorter
+  { label: "CTO", color: "#016630" },
   { label: "On leave", color: "#E64444" },
   { label: "Auto-offset", color: "#4196E4" },
-  { label: "Leave (not filed)", color: "#FBBE80" }, // ✅ shorter
-  { label: "Auto-offset (not filed)", color: "#B4A7D6" }, // ok
+  { label: "Leave (not filed)", color: "#FBBE80" },
+  { label: "Auto-offset (not filed)", color: "#B4A7D6" },
 ];
 
 const LEAVE_TYPES = [
@@ -37,35 +45,49 @@ const LEAVE_TYPES = [
 
 const isLettersOnly = (value) => /^[a-zA-Z\s\-']*$/.test(value);
 
-// ✅ NEW: prettier holiday type label
 const prettyHolidayType = (t) => {
   const map = { company: "Company", special: "Special", other: "Other" };
   return map[t] || "Company";
 };
 
+// ✅ NEW: alert styling helpers
+const ALERT_COLORS = {
+  blue: "#4196E4",
+  red: "#E64444",
+};
+
+const prettyAlertType = (t) => (t === "red" ? "Red" : "Blue");
+
 export default function AddEntryModal({
   isOpen,
   onClose,
 
-  // ✅ existing entry props
+  // entries props
   onSave,
   selectedDate,
   entryToEdit = null,
   editIndex = null,
   employees = [],
 
-  // ✅ NEW: tabs + holidays props
-  initialTab = "entries", // "entries" | "holidays"
-  canManageHolidays = true, // pass isAdmin later
-  holidays = [], // holidays for selected date (array)
-  onCreateHoliday, // async (payload) => createdHoliday
-  onDeleteHoliday, // async (holidayId) => void
-  onUpdateHoliday, // ✅ NEW (optional): async (holidayId, payload) => updatedHoliday
-  onHolidayChanged, // ✅ NEW: callback to refresh month + day data (optional)
+  // tabs + holidays props
+  initialTab = "entries", // "entries" | "holidays" | "alerts"
+  canManageHolidays = true,
+  holidays = [],
+  onCreateHoliday,
+  onDeleteHoliday,
+  onUpdateHoliday,
+  onHolidayChanged,
+
+  // ✅ NEW: alerts props
+  canManageAlerts = true, // pass isAdmin
+  alerts = [], // alerts for selected date (0 or 1)
+  onCreateAlert, // async(payload)
+  onDeleteAlert, // async(alertId)
+  onUpdateAlert, // async(alertId, payload)
+  onAlertChanged, // callback to refresh month data
 }) {
   const defaultColor = STATUS_OPTIONS[0].color;
 
-  // ✅ TAB
   const [activeTab, setActiveTab] = useState(initialTab);
 
   // =========================================================
@@ -78,21 +100,33 @@ export default function AddEntryModal({
   // =========================================================
   // ✅ HOLIDAYS (state)
   // =========================================================
-  // Selected-date holidays come from prop: holidays[]
   const canCreateHoliday = !!canManageHolidays;
 
-  // Month manager date (admin can pick any date inside month)
   const selectedDateStr = selectedDate ? format(selectedDate, "yyyy-MM-dd") : "";
-  const [holidayDate, setHolidayDate] = useState(selectedDateStr); // ✅ editable date
+  const [holidayDate, setHolidayDate] = useState(selectedDateStr);
   const [holidayName, setHolidayName] = useState("");
-  const [holidayType, setHolidayType] = useState("company"); // company|special|other
+  const [holidayType, setHolidayType] = useState("company");
   const [holidayError, setHolidayError] = useState("");
   const [holidayBusy, setHolidayBusy] = useState(false);
 
-  // ✅ Edit existing holiday inline (selected-day list)
   const [editingHolidayId, setEditingHolidayId] = useState(null);
   const [editHolidayName, setEditHolidayName] = useState("");
   const [editHolidayType, setEditHolidayType] = useState("company");
+
+  // =========================================================
+  // ✅ ALERTS (state)
+  // =========================================================
+  const canCreateAlert = !!canManageAlerts;
+
+  const [alertDate, setAlertDate] = useState(selectedDateStr);
+  const [alertType, setAlertType] = useState("blue"); // blue|red
+  const [alertRemarks, setAlertRemarks] = useState("");
+  const [alertError, setAlertError] = useState("");
+  const [alertBusy, setAlertBusy] = useState(false);
+
+  const [editingAlertId, setEditingAlertId] = useState(null);
+  const [editAlertType, setEditAlertType] = useState("blue");
+  const [editAlertRemarks, setEditAlertRemarks] = useState("");
 
   // =========================================================
   // ✅ ENTRIES (existing)
@@ -210,19 +244,29 @@ export default function AddEntryModal({
     setHolidayType("company");
     setHolidayDate(selectedDate ? format(selectedDate, "yyyy-MM-dd") : "");
 
-    // Edit holiday reset
     setEditingHolidayId(null);
     setEditHolidayName("");
     setEditHolidayType("company");
 
-    // toast reset
+    // ✅ Alert form reset
+    setAlertError("");
+    setAlertBusy(false);
+    setAlertType("blue");
+    setAlertRemarks("");
+    setAlertDate(selectedDate ? format(selectedDate, "yyyy-MM-dd") : "");
+
+    setEditingAlertId(null);
+    setEditAlertType("blue");
+    setEditAlertRemarks("");
+
     clearToast();
   }, [isOpen, initialTab, entryToEdit, defaultColor, selectedDate]);
 
-  // Keep holidayDate synced when user clicks different cell
   useEffect(() => {
     if (!isOpen) return;
-    setHolidayDate(selectedDate ? format(selectedDate, "yyyy-MM-dd") : "");
+    const d = selectedDate ? format(selectedDate, "yyyy-MM-dd") : "";
+    setHolidayDate(d);
+    setAlertDate(d);
   }, [selectedDate, isOpen]);
 
   // =========================================================
@@ -485,7 +529,7 @@ export default function AddEntryModal({
   };
 
   // =========================================================
-  // ✅ HOLIDAY actions (create/update/delete)
+  // ✅ HOLIDAY actions
   // =========================================================
   const handleCreateHoliday = async () => {
     setHolidayError("");
@@ -515,7 +559,6 @@ export default function AddEntryModal({
       setHolidayName("");
       setHolidayType("company");
 
-      // ✅ UPDATED toast
       showToast("success", `Holiday saved: ${name} (${holidayDate})`);
       await onHolidayChanged?.();
     } catch (err) {
@@ -527,7 +570,6 @@ export default function AddEntryModal({
     }
   };
 
-  // ✅ UPDATED: accept holiday name for better toast
   const handleDeleteHoliday = async (holidayId, holidayNameForToast = "Holiday") => {
     if (!holidayId) return;
     try {
@@ -539,14 +581,12 @@ export default function AddEntryModal({
         await api.delete(`/holidays/${holidayId}`);
       }
 
-      // if deleting the one being edited
       if (editingHolidayId === holidayId) {
         setEditingHolidayId(null);
         setEditHolidayName("");
         setEditHolidayType("company");
       }
 
-      // ✅ UPDATED toast
       showToast("success", `Holiday removed: ${holidayNameForToast}`);
       await onHolidayChanged?.();
     } catch (err) {
@@ -585,11 +625,9 @@ export default function AddEntryModal({
       if (typeof onUpdateHoliday === "function") {
         await onUpdateHoliday(h.id, payload);
       } else {
-        // ✅ requires PATCH/PUT /holidays/{id} (if you add later)
         await api.put(`/holidays/${h.id}`, payload);
       }
 
-      // ✅ UPDATED toast
       showToast("success", `Holiday updated: ${newName}`);
       cancelEditHoliday();
       await onHolidayChanged?.();
@@ -602,14 +640,127 @@ export default function AddEntryModal({
   };
 
   // =========================================================
+  // ✅ ALERT actions (create/update/delete)
+  // =========================================================
+  const handleCreateAlert = async () => {
+    setAlertError("");
+
+    if (!alertDate) {
+      setAlertError("Select a date.");
+      return;
+    }
+
+    if (!alertType) {
+      setAlertError("Select alert type.");
+      return;
+    }
+
+    try {
+      setAlertBusy(true);
+
+      const payload = {
+        date: alertDate,
+        type: alertType,
+        remarks: alertRemarks?.trim() || null,
+      };
+
+      if (typeof onCreateAlert === "function") {
+        await onCreateAlert(payload);
+      } else {
+        await api.post("/alerts", payload);
+      }
+
+      setAlertType("blue");
+      setAlertRemarks("");
+
+      showToast("success", `Alert saved: ${prettyAlertType(payload.type)} (${payload.date})`);
+      await onAlertChanged?.();
+    } catch (err) {
+      console.error("Create alert failed:", err);
+      const msg = err?.response?.data?.message || "Failed to add alert.";
+      setAlertError(msg);
+      showToast("error", msg);
+    } finally {
+      setAlertBusy(false);
+    }
+  };
+
+  const handleDeleteAlert = async (alertId) => {
+    if (!alertId) return;
+    try {
+      setAlertBusy(true);
+
+      if (typeof onDeleteAlert === "function") {
+        await onDeleteAlert(alertId);
+      } else {
+        await api.delete(`/alerts/${alertId}`);
+      }
+
+      if (editingAlertId === alertId) {
+        setEditingAlertId(null);
+        setEditAlertType("blue");
+        setEditAlertRemarks("");
+      }
+
+      showToast("success", "Alert removed.");
+      await onAlertChanged?.();
+    } catch (err) {
+      console.error("Delete alert failed:", err);
+      showToast("error", err?.response?.data?.message || "Failed to delete alert.");
+    } finally {
+      setAlertBusy(false);
+    }
+  };
+
+  const startEditAlert = (a) => {
+    setEditingAlertId(a.id);
+    setEditAlertType(a.type || "blue");
+    setEditAlertRemarks(a.remarks || "");
+  };
+
+  const cancelEditAlert = () => {
+    setEditingAlertId(null);
+    setEditAlertType("blue");
+    setEditAlertRemarks("");
+  };
+
+  const saveEditAlert = async (a) => {
+    if (!a?.id) return;
+
+    try {
+      setAlertBusy(true);
+
+      const payload = {
+        type: editAlertType,
+        remarks: editAlertRemarks?.trim() || null,
+      };
+
+      if (typeof onUpdateAlert === "function") {
+        await onUpdateAlert(a.id, payload);
+      } else {
+        await api.put(`/alerts/${a.id}`, payload);
+      }
+
+      showToast("success", `Alert updated: ${prettyAlertType(payload.type)}`);
+      cancelEditAlert();
+      await onAlertChanged?.();
+    } catch (err) {
+      console.error("Update alert failed:", err);
+      showToast("error", err?.response?.data?.message || "Failed to update alert.");
+    } finally {
+      setAlertBusy(false);
+    }
+  };
+
+  // =========================================================
   // UI helpers
   // =========================================================
   const titleDate = selectedDate ? format(selectedDate, "MMM d, yyyy") : "";
   const selectedDayCount = Array.isArray(holidays) ? holidays.length : 0;
+  const selectedAlertCount = Array.isArray(alerts) ? alerts.length : 0;
 
   return (
     <>
-      {/* ✅ Toast */}
       <Toast type={toast.type} message={toast.message} onClose={clearToast} />
 
       <Modal
@@ -631,7 +782,7 @@ export default function AddEntryModal({
             </h2>
 
             {/* TABS */}
-            <div className="mt-4 flex gap-2">
+            <div className="mt-4 flex gap-2 flex-wrap">
               <button
                 type="button"
                 onClick={() => setActiveTab("entries")}
@@ -658,6 +809,22 @@ export default function AddEntryModal({
                   {selectedDayCount}
                 </span>
               </button>
+
+              {/* ✅ NEW: Alerts tab */}
+              <button
+                type="button"
+                onClick={() => setActiveTab("alerts")}
+                className={`px-4 py-2 rounded-lg text-sm font-semibold border transition-colors ${
+                  activeTab === "alerts"
+                    ? "bg-[#F28920] text-white border-[#F28920]"
+                    : "bg-white text-gray-700 border-gray-200 hover:bg-gray-50"
+                }`}
+              >
+                Alerts
+                <span className="ml-2 inline-flex items-center justify-center px-2 py-0.5 text-xs font-bold rounded-full bg-black/10">
+                  {selectedAlertCount}
+                </span>
+              </button>
             </div>
 
             {/* Edit icon for entries tab only */}
@@ -674,11 +841,229 @@ export default function AddEntryModal({
 
           <div className="flex-1 px-8 py-8 overflow-y-auto">
             {/* =========================================================
-                ✅ TAB: HOLIDAYS (Improved UI/UX + Edit/Delete)
+                ✅ TAB: ALERTS
+               ========================================================= */}
+            {activeTab === "alerts" && (
+              <div className="space-y-6">
+                {/* Selected Day */}
+                <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h3 className="text-lg font-bold text-gray-900">Selected day</h3>
+                      <p className="text-sm text-gray-500 mt-1">{titleDate}</p>
+                    </div>
+
+                    <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-700">
+                      {selectedAlertCount} alert(s)
+                    </span>
+                  </div>
+
+                  <div className="mt-4 space-y-2">
+                    {Array.isArray(alerts) && alerts.length > 0 ? (
+                      alerts.map((a) => {
+                        const isEditing = editingAlertId === a.id;
+                        const badgeColor = ALERT_COLORS[a.type] || ALERT_COLORS.blue;
+
+                        return (
+                          <div
+                            key={a.id}
+                            className={`rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 ${
+                              isEditing ? "space-y-4" : "flex items-start justify-between gap-3"
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1">
+                              {!isEditing ? (
+                                <>
+                                  <div className="flex items-center gap-2">
+                                    <span
+                                      className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold border"
+                                      style={{
+                                        color: badgeColor,
+                                        borderColor: `${badgeColor}55`,
+                                        backgroundColor: `${badgeColor}12`,
+                                      }}
+                                    >
+                                      <IconAlertTriangle size={14} /> {/* ✅ UPDATED (was IconBellRinging) */}
+                                      {prettyAlertType(a.type)} Alert
+                                    </span>
+                                  </div>
+
+                                  <p className="text-sm text-gray-800 mt-2">
+                                    {a.remarks || <span className="italic text-gray-500">No remarks</span>}
+                                  </p>
+                                </>
+                              ) : (
+                                <>
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                      <label className="block text-xs font-semibold text-gray-600 mb-1">Type</label>
+                                      <select
+                                        value={editAlertType}
+                                        onChange={(e) => setEditAlertType(e.target.value)}
+                                        disabled={alertBusy}
+                                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm bg-white
+                                        focus:outline-none focus:ring-2 focus:ring-[#F28920] focus:border-[#F28920] disabled:opacity-60"
+                                      >
+                                        <option value="blue">Blue</option>
+                                        <option value="red">Red</option>
+                                      </select>
+                                    </div>
+
+                                    <div>
+                                      <label className="block text-xs font-semibold text-gray-600 mb-1">Remarks</label>
+                                      <input
+                                        value={editAlertRemarks}
+                                        onChange={(e) => setEditAlertRemarks(e.target.value)}
+                                        disabled={alertBusy}
+                                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm
+                                        focus:outline-none focus:ring-2 focus:ring-[#F28920] focus:border-[#F28920] disabled:opacity-60"
+                                        placeholder="Optional..."
+                                      />
+                                    </div>
+                                  </div>
+
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                                    <button
+                                      type="button"
+                                      disabled={alertBusy}
+                                      onClick={() => saveEditAlert(a)}
+                                      className="w-full px-4 py-3 rounded-xl text-sm font-semibold text-white bg-[#F28920]
+                                      hover:bg-[#E07A1A] transition disabled:opacity-60"
+                                    >
+                                      Save
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      disabled={alertBusy}
+                                      onClick={cancelEditAlert}
+                                      className="w-full px-4 py-3 rounded-xl text-sm font-semibold text-gray-700 border border-gray-300
+                                      hover:bg-gray-100 transition disabled:opacity-60"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                </>
+                              )}
+                            </div>
+
+                            {canCreateAlert && !isEditing && (
+                              <div className="flex items-center gap-2 shrink-0">
+                                <button
+                                  type="button"
+                                  disabled={alertBusy}
+                                  onClick={() => startEditAlert(a)}
+                                  className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-100 transition disabled:opacity-50"
+                                  title="Edit"
+                                >
+                                  <IconPencil size={18} />
+                                  Edit
+                                </button>
+
+                                <button
+                                  type="button"
+                                  disabled={alertBusy}
+                                  onClick={() => handleDeleteAlert(a.id)}
+                                  className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold text-red-600 hover:bg-red-50 transition disabled:opacity-50"
+                                  title="Delete"
+                                >
+                                  <IconTrash size={18} />
+                                  Delete
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })
+                    ) : (
+                      <div className="rounded-xl bg-gray-50 border border-gray-200 px-4 py-4 text-sm text-gray-600 italic">
+                        No alerts for this day.
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Month Manager */}
+                <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h3 className="text-lg font-bold text-gray-900">Month manager</h3>
+                      <p className="text-sm text-gray-500 mt-1">Add an alert to any date.</p>
+                    </div>
+                  </div>
+
+                  {canCreateAlert ? (
+                    <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">Date</label>
+                        <input
+                          type="date"
+                          value={alertDate || ""}
+                          onChange={(e) => setAlertDate(e.target.value)}
+                          disabled={alertBusy}
+                          className="w-full rounded-xl border border-gray-300 px-4 py-3 text-sm
+                          focus:outline-none focus:ring-2 focus:ring-[#F28920] focus:border-[#F28920] disabled:opacity-60"
+                        />
+                        <p className="mt-1 text-xs text-gray-400">Default is the selected day.</p>
+                      </div>
+
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">Type</label>
+                        <select
+                          value={alertType}
+                          onChange={(e) => setAlertType(e.target.value)}
+                          disabled={alertBusy}
+                          className="w-full rounded-xl border border-gray-300 px-4 py-3 text-sm bg-white
+                          focus:outline-none focus:ring-2 focus:ring-[#F28920] focus:border-[#F28920] disabled:opacity-60"
+                        >
+                          <option value="blue">Blue</option>
+                          <option value="red">Red</option>
+                        </select>
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">Remarks</label>
+                        <input
+                          value={alertRemarks}
+                          onChange={(e) => setAlertRemarks(e.target.value)}
+                          disabled={alertBusy}
+                          placeholder="Optional..."
+                          className="w-full rounded-xl border border-gray-300 px-4 py-3 text-sm
+                          focus:outline-none focus:ring-2 focus:ring-[#F28920] focus:border-[#F28920] disabled:opacity-60"
+                        />
+                      </div>
+
+                      {alertError ? <p className="sm:col-span-2 text-sm text-red-600">{alertError}</p> : null}
+
+                      <div className="sm:col-span-2">
+                        <button
+                          type="button"
+                          disabled={alertBusy}
+                          onClick={handleCreateAlert}
+                          className="inline-flex items-center justify-center gap-2 w-full px-5 py-3 rounded-xl font-semibold text-white
+                          bg-[#F28920] hover:bg-[#E07A1A] transition disabled:opacity-60"
+                        >
+                          <IconPlus size={18} />
+                          Add alert
+                        </button>
+
+                        <p className="mt-2 text-xs text-gray-400">
+                          Only 1 alert per date. If it already exists, edit it in “Selected day”.
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mt-4 text-sm text-gray-600 italic">View only. Admins can add/edit alerts.</div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* =========================================================
+                ✅ TAB: HOLIDAYS
                ========================================================= */}
             {activeTab === "holidays" && (
               <div className="space-y-6">
-                {/* Selected Day */}
                 <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
                   <div className="flex items-start justify-between gap-3">
                     <div>
@@ -695,8 +1080,6 @@ export default function AddEntryModal({
                     {Array.isArray(holidays) && holidays.length > 0 ? (
                       holidays.map((h) => {
                         const isEditingHoliday = editingHolidayId === h.id;
-
-                        // ✅ NEW: block editing other rows while editing one
                         const isBlockedByAnotherEdit = !!editingHolidayId && editingHolidayId !== h.id;
 
                         return (
@@ -710,13 +1093,10 @@ export default function AddEntryModal({
                               {!isEditingHoliday ? (
                                 <>
                                   <p className="text-sm font-semibold text-gray-900 truncate">{h.name}</p>
-
-                                  {/* ✅ UPDATED: cleaner type label */}
                                   <p className="text-xs text-gray-500 mt-0.5">{prettyHolidayType(h.type)}</p>
                                 </>
                               ) : (
                                 <>
-                                  {/* ✅ UPDATED EDIT STRUCTURE (like your 1st photo) */}
                                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     <div>
                                       <label className="block text-xs font-semibold text-gray-600 mb-1">Name</label>
@@ -807,7 +1187,6 @@ export default function AddEntryModal({
                   </div>
                 </div>
 
-                {/* Month Manager (Add anywhere in month) */}
                 <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
                   <div className="flex items-start justify-between gap-3">
                     <div>
@@ -858,9 +1237,7 @@ export default function AddEntryModal({
                         />
                       </div>
 
-                      {holidayError ? (
-                        <p className="sm:col-span-2 text-sm text-red-600">{holidayError}</p>
-                      ) : null}
+                      {holidayError ? <p className="sm:col-span-2 text-sm text-red-600">{holidayError}</p> : null}
 
                       <div className="sm:col-span-2">
                         <button
@@ -883,11 +1260,10 @@ export default function AddEntryModal({
             )}
 
             {/* =========================================================
-                ✅ TAB: ENTRIES (your existing form)
+                ✅ TAB: ENTRIES
                ========================================================= */}
             {activeTab === "entries" && (
               <form onSubmit={handleSubmit} className="space-y-8">
-                {/* ✅ UNCHANGED: your entries form stays exactly the same */}
                 {entries.map((entry, index) => {
                   const isLeave = entry.color === "#E64444" || entry.color === "#FBBE80";
 
@@ -1057,9 +1433,7 @@ export default function AddEntryModal({
                                   {errors[index]?.leave_type_other && (
                                     <p className="mt-2 text-sm text-red-600">{errors[index].leave_type_other}</p>
                                   )}
-                                  <p className="mt-1 text-xs text-gray-400">
-                                    Letters + spaces, hyphen, apostrophe.
-                                  </p>
+                                  <p className="mt-1 text-xs text-gray-400">Letters + spaces, hyphen, apostrophe.</p>
                                 </div>
                               )}
                             </>
@@ -1196,7 +1570,7 @@ export default function AddEntryModal({
               Close
             </button>
 
-            {/* ✅ Only show Add/Update button on Entries tab */}
+            {/* Only show Add/Update button on Entries tab */}
             {activeTab === "entries" && isEditMode && (
               <button
                 type="button"
