@@ -1,5 +1,5 @@
 // src/Modals/AddEntryModal.jsx
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useRef, useMemo, useContext } from "react";
 import Modal from "react-modal";
 import { format } from "date-fns";
 import {
@@ -8,11 +8,11 @@ import {
   IconTrash,
   IconPlus,
   IconPencil,
-  IconX,
-  IconAlertTriangle, // ✅ UPDATED (was IconBellRinging)
+  IconBellRinging,
 } from "@tabler/icons-react";
 import api from "../api/axios";
 import Toast from "../Components/Toast";
+import { AuthContext } from "../context/AuthContext";
 
 Modal.setAppElement("#root");
 
@@ -50,13 +50,18 @@ const prettyHolidayType = (t) => {
   return map[t] || "Company";
 };
 
-// ✅ NEW: alert styling helpers
+// ✅ alert styling helpers
 const ALERT_COLORS = {
   blue: "#4196E4",
   red: "#E64444",
 };
 
 const prettyAlertType = (t) => (t === "red" ? "Red" : "Blue");
+
+// ✅ Planned Forced Leave constants
+const PL_STATUS = "planned_forced_leave";
+const PL_FILL = "#F8E8E8";
+const PL_STROKE = "#FFA8A8";
 
 export default function AddEntryModal({
   isOpen,
@@ -70,7 +75,7 @@ export default function AddEntryModal({
   employees = [],
 
   // tabs + holidays props
-  initialTab = "entries", // "entries" | "holidays" | "alerts"
+  initialTab = "entries", // "entries" | "holidays" | "alerts" | "planned"
   canManageHolidays = true,
   holidays = [],
   onCreateHoliday,
@@ -78,27 +83,40 @@ export default function AddEntryModal({
   onUpdateHoliday,
   onHolidayChanged,
 
-  // ✅ NEW: alerts props
-  canManageAlerts = true, // pass isAdmin
-  alerts = [], // alerts for selected date (0 or 1)
-  onCreateAlert, // async(payload)
-  onDeleteAlert, // async(alertId)
-  onUpdateAlert, // async(alertId, payload)
-  onAlertChanged, // callback to refresh month data
+  // alerts props
+  canManageAlerts = true,
+  alerts = [],
+  onCreateAlert,
+  onDeleteAlert,
+  onUpdateAlert,
+  onAlertChanged,
+
+  // planned leave props
+  plannedLeaves = [], // entries for selected day with status planned_forced_leave
+  onPlChanged, // refresh month entries
+  plannedOnly = false, // employee mode (only show planned leave tab + UI)
+
+  // current user passed from tracker (optional)
+  currentUser = null,
 }) {
+  const { user: ctxUser, isAdmin } = useContext(AuthContext);
+  const user = currentUser || ctxUser;
+
   const defaultColor = STATUS_OPTIONS[0].color;
 
-  const [activeTab, setActiveTab] = useState(initialTab);
+  // choose initial tab correctly for employee planned-only
+  const computedInitialTab = plannedOnly ? "planned" : initialTab;
+  const [activeTab, setActiveTab] = useState(computedInitialTab);
 
   // =========================================================
-  // ✅ TOAST
+  // TOAST
   // =========================================================
   const [toast, setToast] = useState({ type: "success", message: "" });
   const showToast = (type, message) => setToast({ type, message });
   const clearToast = () => setToast({ type: "success", message: "" });
 
   // =========================================================
-  // ✅ HOLIDAYS (state)
+  // HOLIDAYS (state)
   // =========================================================
   const canCreateHoliday = !!canManageHolidays;
 
@@ -114,7 +132,7 @@ export default function AddEntryModal({
   const [editHolidayType, setEditHolidayType] = useState("company");
 
   // =========================================================
-  // ✅ ALERTS (state)
+  // ALERTS (state)
   // =========================================================
   const canCreateAlert = !!canManageAlerts;
 
@@ -129,7 +147,18 @@ export default function AddEntryModal({
   const [editAlertRemarks, setEditAlertRemarks] = useState("");
 
   // =========================================================
-  // ✅ ENTRIES (existing)
+  // ✅ PLANNED FORCED LEAVE (state)
+  // =========================================================
+  const [plDate, setPlDate] = useState(selectedDateStr);
+  const [plRemarks, setPlRemarks] = useState("");
+  const [plBusy, setPlBusy] = useState(false);
+  const [plError, setPlError] = useState("");
+
+  const [editingPlId, setEditingPlId] = useState(null);
+  const [editPlRemarks, setEditPlRemarks] = useState("");
+
+  // =========================================================
+  // ENTRIES (existing)
   // =========================================================
   const [entries, setEntries] = useState(() => {
     if (entryToEdit) {
@@ -148,7 +177,9 @@ export default function AddEntryModal({
           attachment_path: entryToEdit.attachment_path || null,
           attachment_name:
             entryToEdit.original_file_name ||
-            (entryToEdit.attachment_path ? entryToEdit.attachment_path.split("/").pop() : null),
+            (entryToEdit.attachment_path
+              ? entryToEdit.attachment_path.split("/").pop()
+              : null),
           clear_attachment: false,
           original_file_name: entryToEdit.original_file_name || null,
         },
@@ -183,12 +214,12 @@ export default function AddEntryModal({
   const [searchTerm, setSearchTerm] = useState("");
 
   // =========================================================
-  // ✅ reset on open
+  // reset on open
   // =========================================================
   useEffect(() => {
     if (!isOpen) return;
 
-    setActiveTab(initialTab);
+    setActiveTab(plannedOnly ? "planned" : computedInitialTab);
 
     // Entries reset
     if (entryToEdit) {
@@ -207,7 +238,9 @@ export default function AddEntryModal({
           attachment_path: entryToEdit.attachment_path || null,
           attachment_name:
             entryToEdit.original_file_name ||
-            (entryToEdit.attachment_path ? entryToEdit.attachment_path.split("/").pop() : null),
+            (entryToEdit.attachment_path
+              ? entryToEdit.attachment_path.split("/").pop()
+              : null),
           clear_attachment: false,
           original_file_name: entryToEdit.original_file_name || null,
         },
@@ -237,7 +270,7 @@ export default function AddEntryModal({
       setIsEditMode(true);
     }
 
-    // Holiday form reset
+    // Holiday reset
     setHolidayError("");
     setHolidayBusy(false);
     setHolidayName("");
@@ -248,7 +281,7 @@ export default function AddEntryModal({
     setEditHolidayName("");
     setEditHolidayType("company");
 
-    // ✅ Alert form reset
+    // Alert reset
     setAlertError("");
     setAlertBusy(false);
     setAlertType("blue");
@@ -259,18 +292,27 @@ export default function AddEntryModal({
     setEditAlertType("blue");
     setEditAlertRemarks("");
 
+    // ✅ PL reset
+    setPlError("");
+    setPlBusy(false);
+    setPlDate(selectedDate ? format(selectedDate, "yyyy-MM-dd") : "");
+    setPlRemarks("");
+    setEditingPlId(null);
+    setEditPlRemarks("");
+
     clearToast();
-  }, [isOpen, initialTab, entryToEdit, defaultColor, selectedDate]);
+  }, [isOpen, computedInitialTab, entryToEdit, defaultColor, selectedDate, plannedOnly]);
 
   useEffect(() => {
     if (!isOpen) return;
     const d = selectedDate ? format(selectedDate, "yyyy-MM-dd") : "";
     setHolidayDate(d);
     setAlertDate(d);
+    setPlDate(d);
   }, [selectedDate, isOpen]);
 
   // =========================================================
-  // ✅ ENTRIES helpers
+  // ENTRIES helpers
   // =========================================================
   const filteredEmployees = useMemo(() => {
     return employees.filter(
@@ -342,11 +384,16 @@ export default function AddEntryModal({
     const entry = entries[index];
     if (entry.attachment_path) {
       try {
-        const res = await api.get(`/calendar-entries/${entry.id}/download`, { responseType: "blob" });
+        const res = await api.get(`/calendar-entries/${entry.id}/download`, {
+          responseType: "blob",
+        });
         const url = window.URL.createObjectURL(new Blob([res.data]));
         const link = document.createElement("a");
         link.href = url;
-        link.setAttribute("download", entry.original_file_name || entry.attachment_name || "attachment");
+        link.setAttribute(
+          "download",
+          entry.original_file_name || entry.attachment_name || "attachment"
+        );
         document.body.appendChild(link);
         link.click();
         link.remove();
@@ -384,7 +431,8 @@ export default function AddEntryModal({
   };
 
   const getAttachmentIcon = (entry) => {
-    const fileName = entry.original_file_name || entry.attachment_name || entry.attachment_path || "";
+    const fileName =
+      entry.original_file_name || entry.attachment_name || entry.attachment_path || "";
     if (!fileName) return "/pdf_file.svg";
 
     let name = fileName;
@@ -392,7 +440,8 @@ export default function AddEntryModal({
 
     const lower = name.toLowerCase();
     if (lower.endsWith(".pdf")) return "/pdf_file.svg";
-    if (lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "/pn_file.svg";
+    if (lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg"))
+      return "/pn_file.svg";
     return "/pdf_file.svg";
   };
 
@@ -529,7 +578,7 @@ export default function AddEntryModal({
   };
 
   // =========================================================
-  // ✅ HOLIDAY actions
+  // HOLIDAY actions
   // =========================================================
   const handleCreateHoliday = async () => {
     setHolidayError("");
@@ -640,7 +689,7 @@ export default function AddEntryModal({
   };
 
   // =========================================================
-  // ✅ ALERT actions (create/update/delete)
+  // ALERT actions
   // =========================================================
   const handleCreateAlert = async () => {
     setAlertError("");
@@ -753,11 +802,126 @@ export default function AddEntryModal({
   };
 
   // =========================================================
+  // ✅ PLANNED FORCED LEAVE actions (create/edit/delete)
+  // =========================================================
+  const canEditPl = (pl) => {
+    if (isAdmin) return true;
+    return !!pl?.created_by && pl.created_by === user?.id;
+  };
+
+  const handleCreatePl = async () => {
+    setPlError("");
+
+    if (!plDate) {
+      setPlError("Select a date.");
+      return;
+    }
+
+    try {
+      setPlBusy(true);
+
+      // ✅ NEW: use backend endpoint (backend resolves employee match)
+      await api.post("/planned-forced-leaves", {
+        date: plDate,
+        remarks: plRemarks?.trim() || null,
+      });
+
+      showToast("success", "Planned Forced Leave saved.");
+      setPlRemarks("");
+      setEditingPlId(null);
+      setEditPlRemarks("");
+      await onPlChanged?.();
+    } catch (err) {
+      console.error("Create PL failed:", err);
+      const msg =
+        err?.response?.data?.message || err?.response?.data || "Failed to add planned leave.";
+      setPlError(typeof msg === "string" ? msg : "Failed to add planned leave.");
+      showToast("error", typeof msg === "string" ? msg : "Failed to add planned leave.");
+    } finally {
+      setPlBusy(false);
+    }
+  };
+
+  const startEditPl = (pl) => {
+    setEditingPlId(pl.id);
+    setEditPlRemarks(pl.remarks || "");
+  };
+
+  const cancelEditPl = () => {
+    setEditingPlId(null);
+    setEditPlRemarks("");
+  };
+
+  const saveEditPl = async (pl) => {
+    if (!pl?.id) return;
+
+    try {
+      setPlBusy(true);
+
+      await api.put(`/planned-forced-leaves/${pl.id}`, {
+        remarks: editPlRemarks?.trim() || null,
+      });
+
+      showToast("success", "Updated.");
+      cancelEditPl();
+      await onPlChanged?.();
+    } catch (err) {
+      console.error("Update PL failed:", err);
+      showToast("error", err?.response?.data?.message || "Failed to update.");
+    } finally {
+      setPlBusy(false);
+    }
+  };
+
+  const deletePl = async (pl) => {
+    if (!pl?.id) return;
+
+    try {
+      setPlBusy(true);
+      await api.delete(`/planned-forced-leaves/${pl.id}`);
+      showToast("success", "Removed.");
+      cancelEditPl();
+      await onPlChanged?.();
+    } catch (err) {
+      console.error("Delete PL failed:", err);
+      showToast("error", err?.response?.data?.message || "Failed to delete.");
+    } finally {
+      setPlBusy(false);
+    }
+  };
+
+  // =========================================================
   // UI helpers
   // =========================================================
   const titleDate = selectedDate ? format(selectedDate, "MMM d, yyyy") : "";
   const selectedDayCount = Array.isArray(holidays) ? holidays.length : 0;
   const selectedAlertCount = Array.isArray(alerts) ? alerts.length : 0;
+  const selectedPlCount = Array.isArray(plannedLeaves) ? plannedLeaves.length : 0;
+
+  const tabs = useMemo(() => {
+    if (plannedOnly) return [{ key: "planned", label: "Planned Forced Leave" }];
+    return [
+      { key: "entries", label: "Entries" },
+      { key: "holidays", label: "Holidays" },
+      { key: "alerts", label: "Alerts" },
+      { key: "planned", label: "Planned Forced Leave" },
+    ];
+  }, [plannedOnly]);
+
+  // ✅ small PL pill used in Month Manager
+  const PlPill = ({ text }) => (
+    <div
+      className="inline-flex items-center gap-2 px-5 py-2 rounded-full border-2"
+      style={{
+        backgroundColor: PL_FILL,
+        borderColor: PL_STROKE,
+        color: "#000",
+      }}
+    >
+      <span className="font-semibold">PL:</span>
+      <span className="font-normal">{text || "—"}</span>
+    </div>
+  );
 
   return (
     <>
@@ -778,57 +942,51 @@ export default function AddEntryModal({
           {/* HEADER */}
           <div className="relative px-8 pt-8 pb-5 border-b border-gray-200">
             <h2 className="text-2xl font-bold text-gray-900">
-              {entryToEdit ? (isEditMode ? "Edit" : "View") : "Add"} • {titleDate}
+              {plannedOnly
+                ? "Planned Forced Leave"
+                : entryToEdit
+                ? isEditMode
+                  ? "Edit"
+                  : "View"
+                : "Add"}{" "}
+              • {titleDate}
             </h2>
 
             {/* TABS */}
             <div className="mt-4 flex gap-2 flex-wrap">
-              <button
-                type="button"
-                onClick={() => setActiveTab("entries")}
-                className={`px-4 py-2 rounded-lg text-sm font-semibold border transition-colors ${
-                  activeTab === "entries"
-                    ? "bg-[#F28920] text-white border-[#F28920]"
-                    : "bg-white text-gray-700 border-gray-200 hover:bg-gray-50"
-                }`}
-              >
-                Entries
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab("holidays")}
-                className={`px-4 py-2 rounded-lg text-sm font-semibold border transition-colors ${
-                  activeTab === "holidays"
-                    ? "bg-[#F28920] text-white border-[#F28920]"
-                    : "bg-white text-gray-700 border-gray-200 hover:bg-gray-50"
-                }`}
-              >
-                Holidays
-                <span className="ml-2 inline-flex items-center justify-center px-2 py-0.5 text-xs font-bold rounded-full bg-black/10">
-                  {selectedDayCount}
-                </span>
-              </button>
-
-              {/* ✅ NEW: Alerts tab */}
-              <button
-                type="button"
-                onClick={() => setActiveTab("alerts")}
-                className={`px-4 py-2 rounded-lg text-sm font-semibold border transition-colors ${
-                  activeTab === "alerts"
-                    ? "bg-[#F28920] text-white border-[#F28920]"
-                    : "bg-white text-gray-700 border-gray-200 hover:bg-gray-50"
-                }`}
-              >
-                Alerts
-                <span className="ml-2 inline-flex items-center justify-center px-2 py-0.5 text-xs font-bold rounded-full bg-black/10">
-                  {selectedAlertCount}
-                </span>
-              </button>
+              {tabs.map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => setActiveTab(t.key)}
+                  className={`px-4 py-2 rounded-lg text-sm font-semibold border transition-colors ${
+                    activeTab === t.key
+                      ? "bg-[#F28920] text-white border-[#F28920]"
+                      : "bg-white text-gray-700 border-gray-200 hover:bg-gray-50"
+                  }`}
+                >
+                  {t.label}
+                  {t.key === "holidays" && !plannedOnly && (
+                    <span className="ml-2 inline-flex items-center justify-center px-2 py-0.5 text-xs font-bold rounded-full bg-black/10">
+                      {selectedDayCount}
+                    </span>
+                  )}
+                  {t.key === "alerts" && !plannedOnly && (
+                    <span className="ml-2 inline-flex items-center justify-center px-2 py-0.5 text-xs font-bold rounded-full bg-black/10">
+                      {selectedAlertCount}
+                    </span>
+                  )}
+                  {t.key === "planned" && (
+                    <span className="ml-2 inline-flex items-center justify-center px-2 py-0.5 text-xs font-bold rounded-full bg-black/10">
+                      {selectedPlCount}
+                    </span>
+                  )}
+                </button>
+              ))}
             </div>
 
-            {/* Edit icon for entries tab only */}
-            {entryToEdit && !isEditMode && activeTab === "entries" && (
+            {/* Edit icon for entries tab only (admin full mode) */}
+            {entryToEdit && !isEditMode && activeTab === "entries" && !plannedOnly && (
               <button
                 onClick={() => setIsEditMode(true)}
                 className="absolute top-8 right-8 text-gray-600 hover:text-[#F28920] transition-colors p-2 rounded-full hover:bg-gray-100"
@@ -841,11 +999,199 @@ export default function AddEntryModal({
 
           <div className="flex-1 px-8 py-8 overflow-y-auto">
             {/* =========================================================
-                ✅ TAB: ALERTS
+                ✅ TAB: PLANNED FORCED LEAVE (CLEAN)
                ========================================================= */}
-            {activeTab === "alerts" && (
+            {activeTab === "planned" && (
+              <div className="space-y-4">
+                {/* Selected day list */}
+                <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-base font-bold text-gray-900">{titleDate}</h3>
+                      <p className="text-xs text-gray-500 mt-0.5">{selectedPlCount} item(s)</p>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 space-y-2">
+                    {Array.isArray(plannedLeaves) && plannedLeaves.length > 0 ? (
+                      plannedLeaves.map((pl) => {
+                        const isEditing = editingPlId === pl.id;
+                        const allowEdit = canEditPl(pl);
+
+                        return (
+                          <div
+                            key={pl.id}
+                            className={`rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 ${
+                              isEditing ? "space-y-4" : "flex items-start justify-between gap-3"
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1">
+                              {!isEditing ? (
+                                <>
+                                  <div
+                                    className="inline-flex items-center gap-2 px-5 py-2 rounded-full border-2 text-base"
+                                    style={{
+                                      backgroundColor: PL_FILL,
+                                      borderColor: PL_STROKE,
+                                      color: "#000",
+                                    }}
+                                  >
+                                    <span className="font-semibold">PL:</span>
+                                    <span className="font-normal truncate">{pl.name}</span>
+                                  </div>
+
+                                  {pl.remarks ? (
+                                    <p className="text-sm text-gray-700 mt-2">{pl.remarks}</p>
+                                  ) : null}
+                                </>
+                              ) : (
+                                <>
+                                  <div>
+                                    <label className="block text-xs font-semibold text-gray-600 mb-1">
+                                      Remarks
+                                    </label>
+                                    <input
+                                      value={editPlRemarks}
+                                      onChange={(e) => setEditPlRemarks(e.target.value)}
+                                      disabled={plBusy}
+                                      className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm
+                                      focus:outline-none focus:ring-2 focus:ring-[#F28920] focus:border-[#F28920] disabled:opacity-60"
+                                      placeholder="Optional..."
+                                    />
+                                  </div>
+
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                                    <button
+                                      type="button"
+                                      disabled={plBusy}
+                                      onClick={() => saveEditPl(pl)}
+                                      className="w-full px-4 py-3 rounded-xl text-sm font-semibold text-white bg-[#F28920]
+                                      hover:bg-[#E07A1A] transition disabled:opacity-60"
+                                    >
+                                      Save
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      disabled={plBusy}
+                                      onClick={cancelEditPl}
+                                      className="w-full px-4 py-3 rounded-xl text-sm font-semibold text-gray-700 border border-gray-300
+                                      hover:bg-gray-100 transition disabled:opacity-60"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                </>
+                              )}
+                            </div>
+
+                            {!isEditing && (
+                              <div className="flex items-center gap-2 shrink-0">
+                                <button
+                                  type="button"
+                                  disabled={plBusy || !allowEdit}
+                                  onClick={() => startEditPl(pl)}
+                                  className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-100 transition disabled:opacity-50"
+                                  title={allowEdit ? "Edit" : "Not allowed"}
+                                >
+                                  <IconPencil size={18} />
+                                </button>
+
+                                <button
+                                  type="button"
+                                  disabled={plBusy || !allowEdit}
+                                  onClick={() => deletePl(pl)}
+                                  className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold text-red-600 hover:bg-red-50 transition disabled:opacity-50"
+                                  title={allowEdit ? "Delete" : "Not allowed"}
+                                >
+                                  <IconTrash size={18} />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })
+                    ) : (
+                      <div className="rounded-xl bg-gray-50 border border-gray-200 px-4 py-4 text-sm text-gray-600 italic">
+                        No items.
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Create */}
+                <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-semibold text-gray-700 mb-2">Date</label>
+                      <input
+                        type="date"
+                        value={plDate || ""}
+                        onChange={(e) => setPlDate(e.target.value)}
+                        disabled={plBusy}
+                        className="w-full rounded-xl border border-gray-300 px-4 py-3 text-sm
+                        focus:outline-none focus:ring-2 focus:ring-[#F28920] focus:border-[#F28920] disabled:opacity-60"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-semibold text-gray-700 mb-2">Employee</label>
+                      <div className="w-full">
+                        <PlPill text={user?.name} />
+                      </div>
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="block text-sm font-semibold text-gray-700 mb-2">Remarks</label>
+                      <input
+                        value={plRemarks}
+                        onChange={(e) => setPlRemarks(e.target.value)}
+                        disabled={plBusy}
+                        placeholder="Optional..."
+                        className="w-full rounded-xl border border-gray-300 px-4 py-3 text-sm
+                        focus:outline-none focus:ring-2 focus:ring-[#F28920] focus:border-[#F28920] disabled:opacity-60"
+                      />
+                    </div>
+
+                    {plError ? (
+                      <p className="sm:col-span-2 text-xs text-red-600">{plError}</p>
+                    ) : null}
+
+                    <div className="sm:col-span-2">
+                      <button
+                        type="button"
+                        disabled={plBusy}
+                        onClick={handleCreatePl}
+                        className="inline-flex items-center justify-center gap-2 w-full px-5 py-3 rounded-xl font-semibold
+                        border transition disabled:opacity-60"
+                        style={{
+                          backgroundColor: "#F3F4F6",
+                          borderColor: "#E5E7EB",
+                          color: "#111827",
+                        }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.backgroundColor = PL_FILL;
+                          e.currentTarget.style.borderColor = PL_STROKE;
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.backgroundColor = "#F3F4F6";
+                          e.currentTarget.style.borderColor = "#E5E7EB";
+                        }}
+                      >
+                        <IconPlus size={18} />
+                        Add planned forced leave
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* =========================================================
+                ✅ TAB: ALERTS (unchanged, but hidden in plannedOnly)
+               ========================================================= */}
+            {!plannedOnly && activeTab === "alerts" && (
               <div className="space-y-6">
-                {/* Selected Day */}
                 <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
                   <div className="flex items-start justify-between gap-3">
                     <div>
@@ -883,7 +1229,7 @@ export default function AddEntryModal({
                                         backgroundColor: `${badgeColor}12`,
                                       }}
                                     >
-                                      <IconAlertTriangle size={14} /> {/* ✅ UPDATED (was IconBellRinging) */}
+                                      <IconBellRinging size={14} />
                                       {prettyAlertType(a.type)} Alert
                                     </span>
                                   </div>
@@ -896,7 +1242,9 @@ export default function AddEntryModal({
                                 <>
                                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     <div>
-                                      <label className="block text-xs font-semibold text-gray-600 mb-1">Type</label>
+                                      <label className="block text-xs font-semibold text-gray-600 mb-1">
+                                        Type
+                                      </label>
                                       <select
                                         value={editAlertType}
                                         onChange={(e) => setEditAlertType(e.target.value)}
@@ -910,7 +1258,9 @@ export default function AddEntryModal({
                                     </div>
 
                                     <div>
-                                      <label className="block text-xs font-semibold text-gray-600 mb-1">Remarks</label>
+                                      <label className="block text-xs font-semibold text-gray-600 mb-1">
+                                        Remarks
+                                      </label>
                                       <input
                                         value={editAlertRemarks}
                                         onChange={(e) => setEditAlertRemarks(e.target.value)}
@@ -983,7 +1333,6 @@ export default function AddEntryModal({
                   </div>
                 </div>
 
-                {/* Month Manager */}
                 <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
                   <div className="flex items-start justify-between gap-3">
                     <div>
@@ -1060,9 +1409,9 @@ export default function AddEntryModal({
             )}
 
             {/* =========================================================
-                ✅ TAB: HOLIDAYS
+                ✅ TAB: HOLIDAYS (unchanged, but hidden in plannedOnly)
                ========================================================= */}
-            {activeTab === "holidays" && (
+            {!plannedOnly && activeTab === "holidays" && (
               <div className="space-y-6">
                 <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
                   <div className="flex items-start justify-between gap-3">
@@ -1260,10 +1609,11 @@ export default function AddEntryModal({
             )}
 
             {/* =========================================================
-                ✅ TAB: ENTRIES
+                ✅ TAB: ENTRIES (unchanged, hidden for plannedOnly)
                ========================================================= */}
-            {activeTab === "entries" && (
+            {!plannedOnly && activeTab === "entries" && (
               <form onSubmit={handleSubmit} className="space-y-8">
+                {/* your entries code stays the same (unchanged) */}
                 {entries.map((entry, index) => {
                   const isLeave = entry.color === "#E64444" || entry.color === "#FBBE80";
 
@@ -1433,7 +1783,9 @@ export default function AddEntryModal({
                                   {errors[index]?.leave_type_other && (
                                     <p className="mt-2 text-sm text-red-600">{errors[index].leave_type_other}</p>
                                   )}
-                                  <p className="mt-1 text-xs text-gray-400">Letters + spaces, hyphen, apostrophe.</p>
+                                  <p className="mt-1 text-xs text-gray-400">
+                                    Letters + spaces, hyphen, apostrophe.
+                                  </p>
                                 </div>
                               )}
                             </>
@@ -1570,8 +1922,8 @@ export default function AddEntryModal({
               Close
             </button>
 
-            {/* Only show Add/Update button on Entries tab */}
-            {activeTab === "entries" && isEditMode && (
+            {/* Only show Add/Update button on Entries tab (admin full mode only) */}
+            {!plannedOnly && activeTab === "entries" && isEditMode && (
               <button
                 type="button"
                 onClick={handleSubmit}

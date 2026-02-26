@@ -11,6 +11,8 @@ class CalendarEntry extends Model
 
     protected $fillable = [
         'employee_id',
+        'created_by',
+
         'date',
         'name',
         'status',
@@ -37,5 +39,11 @@ class CalendarEntry extends Model
     public function employee()
     {
         return $this->belongsTo(Employee::class, 'employee_id');
+    }
+
+    // ✅ optional: access creator relationship
+    public function creator()
+    {
+        return $this->belongsTo(\App\Models\User::class, 'created_by');
     }
 }

@@ -1,12 +1,12 @@
 import React, { useMemo, useState } from "react";
 import { format } from "date-fns";
-import { IconNote, IconCalendarEvent, IconX, IconAlertTriangle } from "@tabler/icons-react"; // ✅ changed
+import { IconNote, IconCalendarEvent, IconX, IconBellRinging } from "@tabler/icons-react";
 
 export default function CalendarCell({
   date,
   entries = [],
   holidays = [],
-  alerts = [], // ✅ NEW
+  alerts = [],
   filterStatus = "all",
   onClick,
   onDelete,
@@ -17,15 +17,25 @@ export default function CalendarCell({
   const isCurrentDay = format(date, "yyyy-MM-dd") === format(today, "yyyy-MM-dd");
 
   const [showHolidays, setShowHolidays] = useState(false);
-  const [showAlerts, setShowAlerts] = useState(false); // ✅ NEW
+  const [showAlerts, setShowAlerts] = useState(false);
 
   const hasHolidays = holidays.length > 0;
-  const hasAlerts = alerts.length > 0; // ✅ NEW (should be 0 or 1)
+  const hasAlerts = alerts.length > 0;
+
+  const plannedLeaves = useMemo(
+    () => entries.filter((e) => e.status === "planned_forced_leave"),
+    [entries]
+  );
+
+  const normalEntries = useMemo(
+    () => entries.filter((e) => e.status !== "planned_forced_leave"),
+    [entries]
+  );
 
   const filteredEntries = useMemo(() => {
-    if (filterStatus === "all") return entries;
-    return entries.filter((e) => e.status === filterStatus);
-  }, [entries, filterStatus]);
+    if (filterStatus === "all") return normalEntries;
+    return normalEntries.filter((e) => e.status === filterStatus);
+  }, [normalEntries, filterStatus]);
 
   const handleCellClick = () => {
     if (typeof onClick === "function") onClick();
@@ -54,11 +64,18 @@ export default function CalendarCell({
   };
 
   const alertType = alerts?.[0]?.type; // 'blue' | 'red'
-  const alertColor = alertType === "red" ? "#E64444" : "#4196E4"; // ✅ match your colors
+  const alertColor = alertType === "red" ? "#E64444" : "#4196E4";
   const alertBgSoft =
     alertType === "red"
       ? "bg-[#E64444]/10 border-[#E64444]/20 text-[#B91C1C]"
       : "bg-[#4196E4]/10 border-[#4196E4]/20 text-[#1D4ED8]";
+
+  // ✅ PL pill style (matches your screenshot)
+  const plPillStyle = {
+    backgroundColor: "#F8E8E8",
+    borderColor: "#FFA8A8",
+    color: "#000000",
+  };
 
   return (
     <div
@@ -75,7 +92,6 @@ export default function CalendarCell({
         </div>
 
         <div className="flex items-center gap-2">
-          {/* ✅ Alert indicator */}
           {hasAlerts && (
             <button
               type="button"
@@ -92,12 +108,11 @@ export default function CalendarCell({
               }}
               title="View alert"
             >
-              <IconAlertTriangle size={14} /> {/* ✅ changed */}
+              <IconBellRinging size={14} />
               1
             </button>
           )}
 
-          {/* ✅ Holiday indicator */}
           {hasHolidays && (
             <button
               type="button"
@@ -105,11 +120,9 @@ export default function CalendarCell({
               className={`
                 flex items-center gap-1 px-2 py-1 rounded-full text-xs font-semibold
                 border transition-colors
-                ${
-                  showHolidays
-                    ? "bg-[#F28920] text-white border-[#F28920]"
-                    : "bg-white text-[#F28920] border-[#F28920]/40 hover:border-[#F28920]"
-                }
+                ${showHolidays
+                  ? "bg-[#F28920] text-white border-[#F28920]"
+                  : "bg-white text-[#F28920] border-[#F28920]/40 hover:border-[#F28920]"}
               `}
               title="View holidays"
             >
@@ -121,7 +134,6 @@ export default function CalendarCell({
       </div>
 
       <div className="mt-2 space-y-1">
-        {/* ✅ If alert view is ON: hide entries, show alert */}
         {showAlerts ? (
           <div className="space-y-1">
             <div className="flex items-center justify-between">
@@ -179,7 +191,21 @@ export default function CalendarCell({
           </div>
         ) : (
           <>
-            {entries.map((entry, index) => {
+            {/* ✅ PL pills always shown (independent of filter) */}
+            {plannedLeaves.map((pl) => (
+              <div
+                key={`pl-${pl.id}`}
+                className="px-2.5 py-1.5 rounded-full border text-sm truncate"
+                style={plPillStyle}
+                title={pl.remarks || "Planned Forced Leave"}
+              >
+                <span className="font-semibold">PL:</span>{" "}
+                <span className="font-normal">{pl.name}</span>
+              </div>
+            ))}
+
+            {/* ✅ Normal entries */}
+            {normalEntries.map((entry, index) => {
               const isMatching = filterStatus === "all" || entry.status === filterStatus;
 
               return (

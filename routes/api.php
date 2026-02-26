@@ -10,10 +10,16 @@ use App\Http\Controllers\Api\ProfilePhotoController;
 use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\CompanyHolidayController;
 use App\Http\Controllers\Api\CompanyAlertController;
+use App\Http\Controllers\Api\PlannedForcedLeaveController; // ✅ NEW
 
-// ✅ PUBLIC: holidays visible without auth
+
+// ✅ PUBLIC: holidays + alerts visible without auth
 Route::get('/holidays', [CompanyHolidayController::class, 'index']);
 Route::get('/alerts', [CompanyAlertController::class, 'index']);
+
+// ✅ PUBLIC (OPTIONAL but common): allow calendar to be viewed without auth
+// If you do NOT want this public, remove this line.
+Route::get('/calendar-entries', [CalendarEntryController::class, 'index']);
 
 // Auth
 Route::post('/login', [AuthController::class, 'login']);
@@ -35,16 +41,15 @@ Route::middleware('auth:sanctum')->group(function () {
     // Employees
     Route::get('/employees', [EmployeeController::class, 'index']);
 
-    // Calendar
-    Route::get('/calendar-entries', [CalendarEntryController::class, 'index']);
+    // Calendar (mutations protected)
     Route::post('/calendar-entries', [CalendarEntryController::class, 'store']);
     Route::put('/calendar-entries/{id}', [CalendarEntryController::class, 'update']);
     Route::delete('/calendar-entries/{id}', [CalendarEntryController::class, 'destroy']);
     Route::get('/calendar-entries/{id}/download', [CalendarEntryController::class, 'download']);
 
-    // ✅ Holidays (admin-only writes)
+    // ✅ Holidays (admin-only writes inside controller)
     Route::post('/holidays', [CompanyHolidayController::class, 'store']);
-    Route::put('/holidays/{id}', [CompanyHolidayController::class, 'update']);     // ✅ NEW
+    Route::put('/holidays/{id}', [CompanyHolidayController::class, 'update']);
     Route::delete('/holidays/{id}', [CompanyHolidayController::class, 'destroy']);
 
     // Activity Logs
@@ -54,7 +59,14 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/profile/photo', [ProfilePhotoController::class, 'update']);
     Route::put('/profile', [ProfileController::class, 'update']);
 
+    // Alerts (admin-only writes inside controller)
     Route::post('/alerts', [CompanyAlertController::class, 'store']);
     Route::put('/alerts/{id}', [CompanyAlertController::class, 'update']);
     Route::delete('/alerts/{id}', [CompanyAlertController::class, 'destroy']);
+
+    // ✅ Planned Forced Leave (employee + admin)
+    Route::get('/planned-forced-leaves', [PlannedForcedLeaveController::class, 'index']);     // optional (if you want)
+    Route::post('/planned-forced-leaves', [PlannedForcedLeaveController::class, 'store']);
+    Route::put('/planned-forced-leaves/{id}', [PlannedForcedLeaveController::class, 'update']);
+    Route::delete('/planned-forced-leaves/{id}', [PlannedForcedLeaveController::class, 'destroy']);
 });

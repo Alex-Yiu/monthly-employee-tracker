@@ -46,7 +46,6 @@ export default function Tracker() {
         ? stored.months.filter((m) => Number.isInteger(m) && m >= 1 && m <= 12)
         : [today.getMonth() + 1];
 
-    // Use the latest selected month so it "feels" natural (Jan–Feb opens Feb)
     const latest = Math.max(...months);
     return startOfMonth(new Date(year, latest - 1, 1));
   })();
@@ -55,7 +54,7 @@ export default function Tracker() {
 
   const [entriesByDate, setEntriesByDate] = useState({});
   const [holidaysByDate, setHolidaysByDate] = useState({});
-  const [alertsByDate, setAlertsByDate] = useState({}); // ✅ NEW
+  const [alertsByDate, setAlertsByDate] = useState({});
 
   const [employees, setEmployees] = useState([]);
   const [selectedDate, setSelectedDate] = useState(null);
@@ -69,7 +68,7 @@ export default function Tracker() {
   const [filterStatus, setFilterStatus] = useState("all");
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
-  const { isAdmin } = useContext(AuthContext);
+  const { isAdmin, user, isEmployee } = useContext(AuthContext);
 
   useEffect(() => {
     const fetchEmployees = async () => {
@@ -125,7 +124,6 @@ export default function Tracker() {
     }
   }, [currentMonth]);
 
-  // ✅ NEW: fetch alerts (public read, like holidays)
   const fetchAlerts = useCallback(async () => {
     try {
       const monthStr = format(currentMonth, "yyyy-MM");
@@ -136,7 +134,7 @@ export default function Tracker() {
         res.data.forEach((a) => {
           const key = a.date;
           if (!normalized[key]) normalized[key] = [];
-          normalized[key].push(a); // should be 0..1 per date (backend unique)
+          normalized[key].push(a);
         });
       }
       setAlertsByDate(normalized);
@@ -148,7 +146,7 @@ export default function Tracker() {
   useEffect(() => {
     fetchEntries();
     fetchHolidays();
-    fetchAlerts(); // ✅ NEW
+    fetchAlerts();
   }, [fetchEntries, fetchHolidays, fetchAlerts]);
 
   const monthStart = startOfMonth(currentMonth);
@@ -171,8 +169,12 @@ export default function Tracker() {
 
   const isCurrentMonthToday = isSameMonth(currentMonth, today);
 
+  /**
+   * ✅ NEW: open modal logic
+   * - Admin: opens normal AddEntryModal (entries/holidays/alerts/planned)
+   * - Employee: opens AddEntryModal in "planned only" mode
+   */
   const openModal = (date, entry = null, index = null) => {
-    if (!isAdmin) return; // ✅ admin-only add/edit (employees cannot add alerts either)
     setSelectedDate(date);
     setEntryToEdit(entry);
     setEditIndex(index);
@@ -186,6 +188,7 @@ export default function Tracker() {
     setEditIndex(null);
   };
 
+  // ✅ existing entries save (admin only)
   const saveEntry = async (newEntriesOrEdited, editIndex = null) => {
     if (!isAdmin) return;
     if (!selectedDate) return;
@@ -272,6 +275,7 @@ export default function Tracker() {
     closeModal();
   };
 
+  // ✅ existing delete (admin only)
   const requestDelete = (dateKey, index) => {
     if (!isAdmin) return;
     setDeleteTarget({ dateKey, index });
@@ -443,7 +447,7 @@ export default function Tracker() {
                 const dateKey = format(day, "yyyy-MM-dd");
                 const dayEntries = entriesByDate[dateKey] || [];
                 const dayHolidays = holidaysByDate[dateKey] || [];
-                const dayAlerts = alertsByDate[dateKey] || []; // ✅ NEW
+                const dayAlerts = alertsByDate[dateKey] || [];
 
                 return (
                   <CalendarCell
@@ -451,9 +455,10 @@ export default function Tracker() {
                     date={day}
                     entries={dayEntries}
                     holidays={dayHolidays}
-                    alerts={dayAlerts} // ✅ NEW
+                    alerts={dayAlerts}
                     filterStatus={filterStatus}
-                    onClick={isAdmin ? () => openModal(day) : undefined}
+                    // ✅ Admin can click to open full modal; Employee can click too (planned leave only mode)
+                    onClick={() => openModal(day)}
                     onDelete={isAdmin ? (index) => requestDelete(dateKey, index) : undefined}
                     onEdit={isAdmin ? (entry, index) => openModal(day, entry, index) : undefined}
                   />
@@ -463,16 +468,25 @@ export default function Tracker() {
           </div>
         </div>
 
-        {isAdmin && (
+        {/* ✅ NEW: both Admin & Employee can open modal
+            - Admin: full modal (entries/holidays/alerts/planned)
+            - Employee: planned-only modal
+        */}
+        {(isAdmin || isEmployee) && (
           <AddEntryModal
             isOpen={isModalOpen}
             onClose={closeModal}
-            onSave={saveEntry}
+            onSave={saveEntry} // admin only (inside modal we also block entries tab for employee)
             selectedDate={selectedDate}
             entryToEdit={entryToEdit}
             editIndex={editIndex}
             employees={employees}
+            currentUser={user} // ✅ NEW
+
+            // ✅ Admin full access flags
             canManageHolidays={isAdmin}
+            canManageAlerts={isAdmin}
+
             holidays={
               selectedDate
                 ? (holidaysByDate[format(selectedDate, "yyyy-MM-dd")] || [])
@@ -480,8 +494,6 @@ export default function Tracker() {
             }
             onHolidayChanged={fetchHolidays}
 
-            // ✅ NEW: Alerts wiring (admin-only)
-            canManageAlerts={isAdmin}
             alerts={
               selectedDate
                 ? (alertsByDate[format(selectedDate, "yyyy-MM-dd")] || [])
@@ -491,6 +503,19 @@ export default function Tracker() {
             onUpdateAlert={(id, payload) => api.put(`/alerts/${id}`, payload)}
             onDeleteAlert={(id) => api.delete(`/alerts/${id}`)}
             onAlertChanged={fetchAlerts}
+
+            // ✅ NEW: Planned Forced Leave settings
+            plannedLeaves={
+              selectedDate
+                ? ((entriesByDate[format(selectedDate, "yyyy-MM-dd")] || []).filter(
+                    (e) => e.status === "planned_forced_leave"
+                  ))
+                : []
+            }
+            onPlChanged={fetchEntries}
+
+            // ✅ IMPORTANT: employee UI is planned-only
+            plannedOnly={isEmployee && !isAdmin}
           />
         )}
 
