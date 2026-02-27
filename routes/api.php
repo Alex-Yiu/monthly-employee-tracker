@@ -7,18 +7,23 @@ use App\Http\Controllers\Api\EmployeeController;
 use App\Http\Controllers\Api\CalendarEntryController;
 use App\Http\Controllers\Api\ActivityLogController;
 use App\Http\Controllers\Api\ProfilePhotoController;
-use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\CompanyHolidayController;
 use App\Http\Controllers\Api\CompanyAlertController;
-use App\Http\Controllers\Api\PlannedForcedLeaveController; // ✅ NEW
+use App\Http\Controllers\Api\PlannedForcedLeaveController;
 
+// ✅ DEBUG (TEMP): confirm you are hitting the correct Laravel project
+Route::get('/ping', function () {
+    return response()->json([
+        'ok' => true,
+        'app' => base_path(),
+    ]);
+});
 
 // ✅ PUBLIC: holidays + alerts visible without auth
 Route::get('/holidays', [CompanyHolidayController::class, 'index']);
 Route::get('/alerts', [CompanyAlertController::class, 'index']);
 
 // ✅ PUBLIC (OPTIONAL but common): allow calendar to be viewed without auth
-// If you do NOT want this public, remove this line.
 Route::get('/calendar-entries', [CalendarEntryController::class, 'index']);
 
 // Auth
@@ -38,6 +43,14 @@ Route::get('/dashboard/all', [DashboardController::class, 'all']);
 // ✅ Protected routes
 Route::middleware('auth:sanctum')->group(function () {
 
+    // ✅ DEBUG (TEMP): verify Sanctum auth works with your Bearer token
+    Route::get('/me', function (\Illuminate\Http\Request $request) {
+        return response()->json([
+            'ok' => true,
+            'user' => $request->user(),
+        ]);
+    });
+
     // Employees
     Route::get('/employees', [EmployeeController::class, 'index']);
 
@@ -55,9 +68,12 @@ Route::middleware('auth:sanctum')->group(function () {
     // Activity Logs
     Route::get('/activity-logs', [ActivityLogController::class, 'index']);
 
-    // Profile
+    // ✅ Profile
     Route::post('/profile/photo', [ProfilePhotoController::class, 'update']);
-    Route::put('/profile', [ProfileController::class, 'update']);
+    Route::post('/profile/avatar', [ProfilePhotoController::class, 'avatar']); // ✅ UPDATED (preset avatar endpoint)
+
+    // (keep your profile update route as-is)
+    Route::put('/profile', [\App\Http\Controllers\Api\ProfileController::class, 'update']);
 
     // Alerts (admin-only writes inside controller)
     Route::post('/alerts', [CompanyAlertController::class, 'store']);
@@ -65,7 +81,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('/alerts/{id}', [CompanyAlertController::class, 'destroy']);
 
     // ✅ Planned Forced Leave (employee + admin)
-    Route::get('/planned-forced-leaves', [PlannedForcedLeaveController::class, 'index']);     // optional (if you want)
+    Route::get('/planned-forced-leaves', [PlannedForcedLeaveController::class, 'index']);
     Route::post('/planned-forced-leaves', [PlannedForcedLeaveController::class, 'store']);
     Route::put('/planned-forced-leaves/{id}', [PlannedForcedLeaveController::class, 'update']);
     Route::delete('/planned-forced-leaves/{id}', [PlannedForcedLeaveController::class, 'destroy']);

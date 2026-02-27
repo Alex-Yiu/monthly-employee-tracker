@@ -918,7 +918,7 @@ export default function AddEntryModal({
         color: "#000",
       }}
     >
-      <span className="font-semibold">PL:</span>
+      <span className="font-semibold">FL:</span>
       <span className="font-normal">{text || "—"}</span>
     </div>
   );
@@ -1036,7 +1036,7 @@ export default function AddEntryModal({
                                       color: "#000",
                                     }}
                                   >
-                                    <span className="font-semibold">PL:</span>
+                                    <span className="font-semibold">FL:</span>
                                     <span className="font-normal truncate">{pl.name}</span>
                                   </div>
 

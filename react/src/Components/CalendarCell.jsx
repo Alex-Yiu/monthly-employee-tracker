@@ -1,6 +1,11 @@
 import React, { useMemo, useState } from "react";
 import { format } from "date-fns";
-import { IconNote, IconCalendarEvent, IconX, IconBellRinging } from "@tabler/icons-react";
+import {
+  IconNote,
+  IconCalendarEvent,
+  IconX,
+  IconAlertTriangle, // ✅ changed
+} from "@tabler/icons-react";
 
 export default function CalendarCell({
   date,
@@ -27,15 +32,40 @@ export default function CalendarCell({
     [entries]
   );
 
-  const normalEntries = useMemo(
-    () => entries.filter((e) => e.status !== "planned_forced_leave"),
-    [entries]
-  );
+  /**
+   * ✅ Normal entries (exclude planned_forced_leave)
+   * ✅ IMPORTANT: attach original index so edit/delete still works after sorting
+   */
+  const normalEntriesWithIndex = useMemo(() => {
+    return entries
+      .map((e, idx) => ({ ...e, __originalIndex: idx }))
+      .filter((e) => e.status !== "planned_forced_leave");
+  }, [entries]);
 
+  /**
+   * ✅ SORT FOR UI ONLY:
+   * - Put "on_duty" entries at the top
+   * - Keep everything else in original order
+   */
+  const sortedNormalEntries = useMemo(() => {
+    const PRIORITY_STATUS = "on_duty";
+
+    return [...normalEntriesWithIndex].sort((a, b) => {
+      const aPri = a.status === PRIORITY_STATUS ? 0 : 1;
+      const bPri = b.status === PRIORITY_STATUS ? 0 : 1;
+
+      if (aPri !== bPri) return aPri - bPri;
+
+      // Stable order inside same group
+      return a.__originalIndex - b.__originalIndex;
+    });
+  }, [normalEntriesWithIndex]);
+
+  // ✅ Used only for empty-state checks (holiday/alert available messages)
   const filteredEntries = useMemo(() => {
-    if (filterStatus === "all") return normalEntries;
-    return normalEntries.filter((e) => e.status === filterStatus);
-  }, [normalEntries, filterStatus]);
+    if (filterStatus === "all") return sortedNormalEntries;
+    return sortedNormalEntries.filter((e) => e.status === filterStatus);
+  }, [sortedNormalEntries, filterStatus]);
 
   const handleCellClick = () => {
     if (typeof onClick === "function") onClick();
@@ -108,7 +138,7 @@ export default function CalendarCell({
               }}
               title="View alert"
             >
-              <IconBellRinging size={14} />
+              <IconAlertTriangle size={14} />
               1
             </button>
           )}
@@ -120,9 +150,11 @@ export default function CalendarCell({
               className={`
                 flex items-center gap-1 px-2 py-1 rounded-full text-xs font-semibold
                 border transition-colors
-                ${showHolidays
-                  ? "bg-[#F28920] text-white border-[#F28920]"
-                  : "bg-white text-[#F28920] border-[#F28920]/40 hover:border-[#F28920]"}
+                ${
+                  showHolidays
+                    ? "bg-[#F28920] text-white border-[#F28920]"
+                    : "bg-white text-[#F28920] border-[#F28920]/40 hover:border-[#F28920]"
+                }
               `}
               title="View holidays"
             >
@@ -199,19 +231,20 @@ export default function CalendarCell({
                 style={plPillStyle}
                 title={pl.remarks || "Planned Forced Leave"}
               >
-                <span className="font-semibold">PL:</span>{" "}
+                <span className="font-semibold">FL:</span>{" "}
                 <span className="font-normal">{pl.name}</span>
               </div>
             ))}
 
-            {/* ✅ Normal entries */}
-            {normalEntries.map((entry, index) => {
+            {/* ✅ Normal entries (sorted for UI: on_duty first) */}
+            {sortedNormalEntries.map((entry) => {
+              const originalIndex = entry.__originalIndex;
               const isMatching = filterStatus === "all" || entry.status === filterStatus;
 
               return (
                 <div
-                  key={entry.id || index}
-                  onClick={(e) => handleEditClick(entry, index, e)}
+                  key={entry.id || originalIndex}
+                  onClick={(e) => handleEditClick(entry, originalIndex, e)}
                   className={`
                     relative flex items-center gap-2 px-2.5 py-1.5 rounded text-white text-sm truncate cursor-pointer
                     transition-all duration-200
@@ -227,7 +260,7 @@ export default function CalendarCell({
 
                   {typeof onDelete === "function" && (
                     <button
-                      onClick={(e) => handleDeleteClick(index, e)}
+                      onClick={(e) => handleDeleteClick(originalIndex, e)}
                       className={`
                         text-white hover:text-red-200
                         text-xl font-bold leading-none

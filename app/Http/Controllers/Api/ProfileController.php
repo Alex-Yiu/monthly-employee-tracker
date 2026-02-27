@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\File;
 
 class ProfileController extends Controller
 {
@@ -66,6 +67,47 @@ class ProfileController extends Controller
 
                 'profile_photo_url' => $user->profile_photo_url,
             ],
+        ], 200);
+    }
+
+    /**
+     * ✅ NEW: Set preset avatar (ShareIt-style)
+     * POST /api/profile/avatar
+     * Body: { "avatar": "/profiles/foxp1.png" }
+     */
+    public function setAvatar(Request $request)
+    {
+        $user = $request->user();
+
+        $validated = $request->validate([
+            'avatar' => 'required|string',
+        ]);
+
+        $avatar = $validated['avatar']; // e.g. "/profiles/foxp1.png"
+
+        // ✅ Must start with /profiles/
+        if (!str_starts_with($avatar, '/profiles/')) {
+            return response()->json([
+                'message' => 'Invalid avatar path.',
+            ], 422);
+        }
+
+        // ✅ Must exist inside /public/profiles/
+        $publicPath = public_path(ltrim($avatar, '/'));
+        if (!File::exists($publicPath)) {
+            return response()->json([
+                'message' => 'Avatar not found.',
+            ], 404);
+        }
+
+        // ✅ Employees + Admin can change avatar
+        $user->profile_photo_url = $avatar;
+        $user->save();
+        $user->refresh();
+
+        return response()->json([
+            'message' => 'Avatar updated successfully',
+            'profile_photo_url' => $user->profile_photo_url,
         ], 200);
     }
 }

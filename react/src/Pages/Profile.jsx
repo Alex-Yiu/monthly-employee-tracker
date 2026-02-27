@@ -1,13 +1,37 @@
 // src/Pages/Profile.jsx
 import React, { useState, useRef, useEffect, useContext } from "react";
 import Navbar from "../Components/Navbar";
-import { IconEdit, IconCamera, IconLock } from "@tabler/icons-react";
+import { IconEdit, IconCamera, IconLock, IconX, IconCheck } from "@tabler/icons-react";
 import api from "../api/axios";
 import { AuthContext } from "../context/AuthContext";
 import Toast from "../Components/Toast";
 
 const defaultAvatar = "/just_profile.jpg";
 const coverImage = "/main_cover.jpg";
+
+// ✅ Put your preset avatars here (matches your public/profiles folder)
+const PRESET_AVATARS = [
+  // fox
+  "/profiles/foxp1.png",
+  "/profiles/foxp2.png",
+  "/profiles/foxp3.png",
+  "/profiles/foxp4.png",
+  "/profiles/foxp5.png",
+
+  // panda
+  "/profiles/panda1.png",
+  "/profiles/panda2.png",
+  "/profiles/panda3.png",
+  "/profiles/panda4.png",
+  "/profiles/panda5.png",
+
+  // pig
+  "/profiles/pig1.png",
+  "/profiles/pig2.png",
+  "/profiles/pig3.png",
+  "/profiles/pig4.png",
+  "/profiles/pig5.png",
+];
 
 const buildFullName = ({ first_name, middle_name, last_name, suffix }) => {
   const fn = (first_name || "").trim();
@@ -20,11 +44,140 @@ const buildFullName = ({ first_name, middle_name, last_name, suffix }) => {
   return [base, sx].filter(Boolean).join(" ").trim();
 };
 
+// ✅ SHAREit-like picker modal (kept inside this file for “1 file update” simplicity)
+function AvatarPickerModal({
+  isOpen,
+  onClose,
+  onPick,
+  selected,
+  onUploadClick,
+  loading,
+}) {
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") onClose?.();
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, onClose]);
+
+  if (!isOpen) return null;
+
+  const stop = (e) => e.stopPropagation();
+
+  return (
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-80 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-3"
+    >
+      <div
+        onClick={stop}
+        className="
+          w-full sm:max-w-2xl bg-white rounded-2xl shadow-2xl border border-white/30
+          animate-in fade-in zoom-in-95 duration-200 overflow-hidden
+        "
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200">
+          <div>
+            <h3 className="text-lg font-semibold text-gray-900">Choose a profile</h3>
+            <p className="text-sm text-gray-500">Select an existing avatar</p>
+          </div>
+
+          <button
+            onClick={onClose}
+            className="p-2 rounded-lg hover:bg-gray-100 transition"
+            aria-label="Close"
+            disabled={loading}
+          >
+            <IconX size={20} />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="px-5 py-5">
+          <div className="grid grid-cols-4 sm:grid-cols-6 gap-4">
+            {PRESET_AVATARS.map((src) => {
+              const isSelected = src === selected;
+
+              return (
+                <button
+                  key={src}
+                  onClick={() => onPick?.(src)}
+                  disabled={loading}
+                  className={`
+                    relative group rounded-2xl overflow-hidden border transition-all
+                    ${
+                      isSelected
+                        ? "border-[#F28920] ring-2 ring-[#F28920]/40"
+                        : "border-gray-200 hover:border-[#F28920]/60"
+                    }
+                    ${loading ? "opacity-60 cursor-not-allowed" : "cursor-pointer"}
+                  `}
+                  title={src.split("/").pop()}
+                >
+                  <img
+                    src={src}
+                    alt="preset avatar"
+                    className="w-full aspect-square object-cover"
+                    draggable={false}
+                  />
+
+                  <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors" />
+
+                  {isSelected && (
+                    <div className="absolute top-2 right-2 bg-white/90 rounded-full p-1 shadow">
+                      <IconCheck size={16} className="text-[#F28920]" />
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mt-6 flex items-center justify-between gap-3 flex-wrap">
+            <p className="text-xs text-gray-500">You can also upload a custom photo if you want.</p>
+
+            <button
+              type="button"
+              onClick={onUploadClick}
+              disabled={loading}
+              className="
+                px-4 py-2 rounded-lg bg-white border border-gray-200 shadow-sm
+                hover:bg-gray-50 transition text-sm font-medium text-gray-700
+              "
+            >
+              Upload photo
+            </button>
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="px-5 py-4 border-t border-gray-200 flex items-center justify-end gap-3">
+          <button
+            onClick={onClose}
+            className="px-5 py-2.5 rounded-lg bg-gray-100 hover:bg-gray-200 transition font-medium text-gray-700"
+            disabled={loading}
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Profile() {
   const { user, updateUser, isAdmin } = useContext(AuthContext);
 
   const [activeTab, setActiveTab] = useState("personal");
   const [avatarImage, setAvatarImage] = useState(defaultAvatar);
+
+  const [isAvatarPickerOpen, setIsAvatarPickerOpen] = useState(false);
+  const [selectedPreset, setSelectedPreset] = useState("");
 
   const [isEditing, setIsEditing] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -52,11 +205,12 @@ function Profile() {
   const personalSectionRef = useRef(null);
   const firstNameInputRef = useRef(null);
 
-  // Sync UI when user changes
   useEffect(() => {
     if (!user) return;
 
-    setAvatarImage(user.profile_photo_url || defaultAvatar);
+    const currentAvatar = user.profile_photo_url || defaultAvatar;
+    setAvatarImage(currentAvatar);
+    setSelectedPreset(user.profile_photo_url || "");
 
     const next = {
       first_name: user.first_name || "",
@@ -98,9 +252,11 @@ function Profile() {
       const newUrl = res.data.profile_photo_url;
 
       setAvatarImage(newUrl);
+      setSelectedPreset(newUrl);
       updateUser({ profile_photo_url: newUrl });
 
       showToast("success", "Profile photo updated successfully!");
+      setIsAvatarPickerOpen(false);
     } catch (err) {
       const backendMsg =
         err.response?.data?.message ||
@@ -112,6 +268,7 @@ function Profile() {
       setError(msg);
       showToast("error", msg);
       setAvatarImage(user?.profile_photo_url || defaultAvatar);
+      setSelectedPreset(user?.profile_photo_url || "");
     } finally {
       setUploading(false);
     }
@@ -121,6 +278,45 @@ function Profile() {
 
   const triggerFileInput = () => {
     if (!uploading) document.getElementById("avatar-upload")?.click();
+  };
+
+  // ✅ UPDATED: pick preset avatar and save to backend
+  const pickPresetAvatar = async (src) => {
+    if (!src) return;
+
+    setSelectedPreset(src);
+    setAvatarImage(src); // instant UI feedback
+    setUploading(true);
+    setError(null);
+
+    try {
+      // ✅ backend expects { avatar: "/profiles/xxx.png" }
+      const res = await api.post("/profile/avatar", { avatar: src });
+
+      const newUrl = res.data.profile_photo_url;
+
+      setAvatarImage(newUrl);
+      setSelectedPreset(newUrl);
+      updateUser({ profile_photo_url: newUrl });
+
+      showToast("success", "Profile avatar updated!");
+      setIsAvatarPickerOpen(false);
+    } catch (err) {
+      const backendMsg =
+        err.response?.data?.message ||
+        (err.response?.data?.errors
+          ? Object.values(err.response.data.errors).flat().join(" ")
+          : null);
+
+      const msg = backendMsg || "Failed to update avatar";
+      setError(msg);
+      showToast("error", msg);
+
+      setAvatarImage(user?.profile_photo_url || defaultAvatar);
+      setSelectedPreset(user?.profile_photo_url || "");
+    } finally {
+      setUploading(false);
+    }
   };
 
   // EDIT PROFILE (admins only)
@@ -221,10 +417,6 @@ function Profile() {
 
   const displayName = buildFullName(formData) || user?.name || "Unknown User";
 
-  // ✅ For employees, form stays read-only always
-  const isReadOnly = !isAdmin || !isEditing;
-
-  // A small helper for “locked field” UI
   const LockedDisplay = ({ value }) => (
     <div className="relative group">
       <div
@@ -261,21 +453,12 @@ function Profile() {
     <div className="min-h-screen bg-gray-50 scroll-smooth">
       <Navbar />
 
-      <Toast
-        type={toast.type}
-        message={toast.message}
-        onClose={closeToast}
-        duration={2500}
-      />
+      <Toast type={toast.type} message={toast.message} onClose={closeToast} duration={2500} />
 
       <div className="relative pt-20">
         {/* Cover */}
         <div className="relative w-full">
-          <img
-            src={coverImage}
-            alt="Cover"
-            className="w-full h-64 md:h-80 object-cover"
-          />
+          <img src={coverImage} alt="Cover" className="w-full h-64 md:h-80 object-cover" />
           <div className="absolute inset-0 bg-linear-to-t from-black/60 via-black/25 to-transparent" />
         </div>
 
@@ -284,8 +467,8 @@ function Profile() {
           <div className="flex flex-col sm:flex-row items-center sm:items-end gap-6">
             <div
               className="relative group cursor-pointer"
-              onClick={triggerFileInput}
-              title="Change profile photo"
+              onClick={() => setIsAvatarPickerOpen(true)}
+              title="Change profile"
             >
               <img
                 src={avatarImage}
@@ -308,16 +491,10 @@ function Profile() {
             </div>
 
             <div className="flex flex-col items-center sm:items-start">
-              <h2 className="text-3xl md:text-4xl font-bold text-[#313131]">
-                {displayName}
-              </h2>
-              <p className="mt-1.5 text-lg md:text-xl text-[#8F8F8F]">
-                {formData.email}
-              </p>
+              <h2 className="text-3xl md:text-4xl font-bold text-[#313131]">{displayName}</h2>
+              <p className="mt-1.5 text-lg md:text-xl text-[#8F8F8F]">{formData.email}</p>
 
-              {error && (
-                <p className="mt-2 text-red-600 text-sm font-medium">{error}</p>
-              )}
+              {error && <p className="mt-2 text-red-600 text-sm font-medium">{error}</p>}
             </div>
           </div>
         </div>
@@ -360,11 +537,8 @@ function Profile() {
               `}
             >
               <div className="flex justify-between items-center mb-8">
-                <h2 className="text-2xl font-bold text-gray-900">
-                  Personal Information
-                </h2>
+                <h2 className="text-2xl font-bold text-gray-900">Personal Information</h2>
 
-                {/* ✅ Button only for admins */}
                 {!isEditing ? (
                   isAdmin ? (
                     <button
@@ -375,7 +549,6 @@ function Profile() {
                       Edit Profile
                     </button>
                   ) : (
-                    // nothing for employees (as requested)
                     <div />
                   )
                 ) : (
@@ -566,13 +739,23 @@ function Profile() {
           ) : (
             <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-8 md:p-10">
               <h2 className="text-2xl font-bold mb-6">My CTO Requests</h2>
-              <p className="text-gray-600">
-                List of filed CTO requests (table, cards, etc.)...
-              </p>
+              <p className="text-gray-600">List of filed CTO requests (table, cards, etc.)...</p>
             </div>
           )}
         </div>
       </div>
+
+      {/* ✅ Avatar Picker Modal */}
+      <AvatarPickerModal
+        isOpen={isAvatarPickerOpen}
+        onClose={() => !uploading && setIsAvatarPickerOpen(false)}
+        onPick={pickPresetAvatar}
+        selected={selectedPreset}
+        onUploadClick={() => {
+          triggerFileInput();
+        }}
+        loading={uploading}
+      />
     </div>
   );
 }

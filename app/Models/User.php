@@ -22,7 +22,7 @@ class User extends Authenticatable
         'role',
         'profile_photo',
         'position',
-        'unit',
+        'unit', 
         'section_head',
         'regional_director',
     ];
