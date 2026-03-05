@@ -71,37 +71,40 @@ class ProfileController extends Controller
     }
 
     /**
-     * ✅ NEW: Set preset avatar (ShareIt-style)
+     * ✅ Set preset avatar
      * POST /api/profile/avatar
-     * Body: { "avatar": "/profiles/foxp1.png" }
+     * Body: { "avatar": "/profiles/foxp1.png" } OR { "avatar": "profiles/foxp1.png" }
      */
     public function setAvatar(Request $request)
     {
         $user = $request->user();
 
         $validated = $request->validate([
-            'avatar' => 'required|string',
+            'avatar' => 'required|string|max:255',
         ]);
 
-        $avatar = $validated['avatar']; // e.g. "/profiles/foxp1.png"
+        $avatarInput = $validated['avatar'];
 
-        // ✅ Must start with /profiles/
-        if (!str_starts_with($avatar, '/profiles/')) {
+        // Normalize: remove leading slash => "profiles/foxp1.png"
+        $avatar = ltrim($avatarInput, '/');
+
+        // ✅ Must be inside "profiles/"
+        if (!str_starts_with($avatar, 'profiles/')) {
             return response()->json([
                 'message' => 'Invalid avatar path.',
             ], 422);
         }
 
         // ✅ Must exist inside /public/profiles/
-        $publicPath = public_path(ltrim($avatar, '/'));
+        $publicPath = public_path($avatar); // public/profiles/foxp1.png
         if (!File::exists($publicPath)) {
             return response()->json([
                 'message' => 'Avatar not found.',
             ], 404);
         }
 
-        // ✅ Employees + Admin can change avatar
-        $user->profile_photo_url = $avatar;
+        // ✅ Save to DB column (NOT the accessor)
+        $user->profile_photo = $avatar; // store as "profiles/foxp1.png"
         $user->save();
         $user->refresh();
 

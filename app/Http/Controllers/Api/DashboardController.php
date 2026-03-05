@@ -77,6 +77,26 @@ class DashboardController extends Controller
                     ->get();
             };
 
+            // ✅ NEW: Planned Forced Leaves grouped totals
+            // Supports employee_id = NULL (admins not matched to employees) using LEFT JOIN
+            // Uses COALESCE so name is always present
+            $plannedForcedGroupedTotals = function () use ($applyMonthFilter) {
+                $q = DB::table('calendar_entries')
+                    ->leftJoin('employees', 'calendar_entries.employee_id', '=', 'employees.id')
+                    ->where('calendar_entries.status', 'planned_forced_leave')
+                    ->select(
+                        'calendar_entries.employee_id',
+                        DB::raw('COALESCE(employees.name, calendar_entries.name) as name'),
+                        DB::raw('COUNT(*) as total')
+                    );
+
+                $applyMonthFilter($q);
+
+                return $q->groupBy('calendar_entries.employee_id', 'name')
+                    ->orderByDesc('total')
+                    ->get();
+            };
+
             // ✅ Leave cards with latest + history
             $leaveGroupedWithHistory = function ($status) use ($applyMonthFilter) {
                 $q = DB::table('calendar_entries')
@@ -136,15 +156,8 @@ class DashboardController extends Controller
             };
 
             /**
-             * ✅ NEW: CTO card with latest + history
+             * ✅ CTO card with latest + history
              * Includes BOTH cto + auto_offset entries so history matches the combined "CTO total"
-             *
-             * Return shape per employee:
-             * {
-             *   employee_id, name, total,
-             *   latest: { date, type/status, remarks, has_attachment },
-             *   entries: [{ date, type/status, remarks, has_attachment }, ...]
-             * }
              */
             $ctoGroupedWithHistory = function ($statuses) use ($applyMonthFilter) {
                 $statuses = is_array($statuses) ? $statuses : [$statuses];
@@ -182,11 +195,10 @@ class DashboardController extends Controller
                         ];
                     }
 
-                    // ✅ keep both keys to make frontend flexible (type OR status)
                     $entry = [
                         'date' => $r->date,
-                        'type' => $r->status,     // e.g. "cto" or "auto_offset"
-                        'status' => $r->status,   // duplicate on purpose (compat)
+                        'type' => $r->status,
+                        'status' => $r->status,
                         'remarks' => $r->remarks,
                         'has_attachment' => !empty($r->attachment_path),
                     ];
@@ -211,10 +223,12 @@ class DashboardController extends Controller
             $autoOffsetNotFiled = $groupedTotals('auto_offset_not_filed');
             $autoOffset = $groupedTotals('auto_offset');
 
-            // ✅ CTO table card = overall total (CTO + Auto-offset) WITH HISTORY now
             $cto = $ctoGroupedWithHistory(['cto', 'auto_offset']);
 
             $onDuty = $groupedTotals('on_duty');
+
+            // ✅ NEW: planned forced leaves data for dashboard (no extra API calls needed)
+            $plannedForcedLeaves = $plannedForcedGroupedTotals();
 
             return response()->json([
                 'stats' => $stats,
@@ -224,6 +238,9 @@ class DashboardController extends Controller
                 'auto_offset' => $autoOffset,
                 'cto' => $cto,
                 'on_duty' => $onDuty,
+
+                // ✅ NEW
+                'planned_forced_leaves' => $plannedForcedLeaves,
 
                 // Optional: helpful for frontend label/debug
                 'months' => $months,

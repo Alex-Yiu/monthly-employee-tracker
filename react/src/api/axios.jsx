@@ -1,7 +1,7 @@
 import axios from "axios";
 
 const api = axios.create({
-  baseURL: "http://localhost:8000/api",
+  baseURL: "http://127.0.0.1:8000/api",
   headers: {
     Accept: "application/json",
     "X-Requested-With": "XMLHttpRequest",
@@ -10,7 +10,7 @@ const api = axios.create({
 
 // Automatically add Bearer token if it exists in storage
 api.interceptors.request.use((config) => {
-  if (!config.url.includes("/login")) {
+  if (!config.url?.includes("/login")) {
     const token = localStorage.getItem("token");
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;

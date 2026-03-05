@@ -5,6 +5,47 @@ import { IconMenu2, IconX, IconLogout } from "@tabler/icons-react";
 import { AuthContext } from "../context/AuthContext";
 import LogoutModal from "../Modals/LogoutModal";
 
+const BACKEND_ORIGIN = "http://127.0.0.1:8000";
+
+// ✅ Normalize profile_photo_url so it works for:
+// - presets: "/profiles/foxp3.png"
+// - uploads: "http://localhost/storage/profile-photos/....jpg" (missing :8000)
+// - uploads: "/storage/profile-photos/....jpg"
+const normalizeImageUrl = (raw) => {
+  if (!raw || typeof raw !== "string") return "";
+
+  // Full URL
+  if (raw.startsWith("http://") || raw.startsWith("https://")) {
+    try {
+      const u = new URL(raw);
+
+      // Fix common bad host/port: http://localhost/storage/... (no :8000)
+      if (
+        (u.hostname === "localhost" || u.hostname === "127.0.0.1") &&
+        (u.port === "" || u.port === "80") &&
+        (u.pathname.startsWith("/storage/") || u.pathname.startsWith("/profiles/"))
+      ) {
+        return `${BACKEND_ORIGIN}${u.pathname}`;
+      }
+
+      return raw;
+    } catch {
+      // fall through
+    }
+  }
+
+  // Relative path
+  const cleaned = raw.startsWith("/") ? raw : `/${raw}`;
+
+  // If it's a backend-served path, prefix backend origin
+  if (cleaned.startsWith("/storage/") || cleaned.startsWith("/profiles/")) {
+    return `${BACKEND_ORIGIN}${cleaned}`;
+  }
+
+  // Otherwise keep as-is (frontend public assets like /admin_profile.png)
+  return cleaned;
+};
+
 // ✅ Helper to show Middle Initial (e.g., Alexander O. Otaza)
 const buildDisplayName = (user) => {
   if (!user) return "Guest";
@@ -71,7 +112,9 @@ export default function Navbar() {
     { path: "/logs", label: "Activity Logs", adminOnly: true },
   ];
 
-  const profileImgSrc = user?.profile_photo_url || "/admin_profile.png";
+  // ✅ IMPORTANT: normalize so uploaded photos (storage) show correctly in navbar
+  const profileImgSrc =
+    normalizeImageUrl(user?.profile_photo_url) || "/admin_profile.png";
 
   return (
     <>
@@ -155,6 +198,9 @@ export default function Navbar() {
                     hover:scale-110 hover:shadow-lg hover:ring-2 hover:ring-[#F28920]/50
                     cursor-pointer
                   "
+                  onError={(e) => {
+                    e.currentTarget.src = "/admin_profile.png";
+                  }}
                 />
               </button>
 
@@ -174,7 +220,6 @@ export default function Navbar() {
                       cursor-pointer
                     "
                   >
-                    {/* ✅ Updated to show middle initial */}
                     <p className="font-medium">{displayName}</p>
                     <p className="text-xs text-gray-500">{roleDisplay}</p>
                   </button>
@@ -263,9 +308,11 @@ export default function Navbar() {
                     src={profileImgSrc}
                     alt="Profile"
                     className="h-10 w-10 rounded-full object-cover border-2 border-gray-200 shadow-sm"
+                    onError={(e) => {
+                      e.currentTarget.src = "/admin_profile.png";
+                    }}
                   />
                   <div>
-                    {/* ✅ Updated to show middle initial */}
                     <p className="text-sm font-medium text-gray-900">
                       {displayName}
                     </p>

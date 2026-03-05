@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useContext, useCallback } from "react";
+import React, { useState, useEffect, useContext, useCallback, useMemo, useRef } from "react";
 import Navbar from "../Components/Navbar";
 import {
   format,
@@ -14,8 +14,6 @@ import CalendarCell from "../Components/CalendarCell";
 import { IconChevronLeft, IconChevronRight, IconFilter } from "@tabler/icons-react";
 import api from "../api/axios";
 import { AuthContext } from "../context/AuthContext";
-
-// ✅ only READ dashboard filter (do NOT overwrite it)
 import { getDashboardFilter } from "../utils/dashboardFilterStorage";
 
 const STATUS_OPTIONS = [
@@ -32,11 +30,23 @@ const MONTHS = [
   "July","August","September","October","November","December"
 ];
 
+function normalizeByDateArray(arr) {
+  const normalized = {};
+  if (!Array.isArray(arr)) return normalized;
+  for (const item of arr) {
+    const key = item?.date;
+    if (!key) continue;
+    if (!normalized[key]) normalized[key] = [];
+    normalized[key].push(item);
+  }
+  return normalized;
+}
+
 export default function Tracker() {
   const today = new Date();
+  const todayKey = useMemo(() => format(today, "yyyy-MM-dd"), [today]);
 
-  // ✅ Start tracker month based on saved Dashboard filter (read-only)
-  const initialMonth = (() => {
+  const initialMonth = useMemo(() => {
     const stored = getDashboardFilter();
     const year =
       stored?.year && Number.isInteger(stored.year) ? stored.year : today.getFullYear();
@@ -48,7 +58,7 @@ export default function Tracker() {
 
     const latest = Math.max(...months);
     return startOfMonth(new Date(year, latest - 1, 1));
-  })();
+  }, [today]);
 
   const [currentMonth, setCurrentMonth] = useState(initialMonth);
 
@@ -57,6 +67,8 @@ export default function Tracker() {
   const [alertsByDate, setAlertsByDate] = useState({});
 
   const [employees, setEmployees] = useState([]);
+  const employeesLoadedRef = useRef(false);
+
   const [selectedDate, setSelectedDate] = useState(null);
   const [entryToEdit, setEntryToEdit] = useState(null);
   const [editIndex, setEditIndex] = useState(null);
@@ -70,90 +82,70 @@ export default function Tracker() {
 
   const { isAdmin, user, isEmployee } = useContext(AuthContext);
 
+  // ✅ compute calendar grid once per month
+  const monthStart = useMemo(() => startOfMonth(currentMonth), [currentMonth]);
+  const monthEnd = useMemo(() => endOfMonth(currentMonth), [currentMonth]);
+  const days = useMemo(() => eachDayOfInterval({ start: monthStart, end: monthEnd }), [monthStart, monthEnd]);
+  const firstDayWeekday = useMemo(() => getDay(monthStart), [monthStart]);
+  const emptyCells = useMemo(() => Array(firstDayWeekday).fill(null), [firstDayWeekday]);
+
+  // ✅ abort controller for month fetching
+  const fetchAbortRef = useRef(null);
+
+  const fetchMonthData = useCallback(async () => {
+    const monthStr = format(currentMonth, "yyyy-MM");
+
+    // cancel previous in-flight month requests
+    if (fetchAbortRef.current) {
+      fetchAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    fetchAbortRef.current = controller;
+
+    try {
+      const [entriesRes, holidaysRes, alertsRes] = await Promise.all([
+        api.get("/calendar-entries", { params: { month: monthStr }, signal: controller.signal }),
+        api.get("/holidays", { params: { month: monthStr }, signal: controller.signal }),
+        api.get("/alerts", { params: { month: monthStr }, signal: controller.signal }),
+      ]);
+
+      // if aborted, don't set state
+      if (controller.signal.aborted) return;
+
+      setEntriesByDate(normalizeByDateArray(entriesRes.data));
+      setHolidaysByDate(normalizeByDateArray(holidaysRes.data));
+      setAlertsByDate(normalizeByDateArray(alertsRes.data));
+    } catch (err) {
+      // ignore abort errors
+      if (err?.name === "CanceledError" || err?.code === "ERR_CANCELED") return;
+      if (err?.message?.includes("canceled")) return;
+      console.error("Failed to load month data:", err);
+    }
+  }, [currentMonth]);
+
   useEffect(() => {
-    const fetchEmployees = async () => {
-      try {
-        const res = await api.get("/employees");
-        const cleanEmployees = res.data.filter(
-          (emp) => emp.id && emp.name && !emp.name.toLowerCase().includes("extra")
-        );
-        setEmployees(cleanEmployees);
-      } catch (err) {
-        console.error("Failed to fetch employees:", err);
-      }
+    fetchMonthData();
+    return () => {
+      if (fetchAbortRef.current) fetchAbortRef.current.abort();
     };
-    fetchEmployees();
-  }, []);
+  }, [fetchMonthData]);
 
-  const fetchEntries = useCallback(async () => {
+  // ✅ lazy-load employees only when needed (admin only + when opening modal)
+  const ensureEmployeesLoaded = useCallback(async () => {
+    if (!isAdmin) return;
+    if (employeesLoadedRef.current) return;
+
     try {
-      const monthStr = format(currentMonth, "yyyy-MM");
-      const res = await api.get(`/calendar-entries?month=${monthStr}`);
-      const normalized = {};
-      if (Array.isArray(res.data)) {
-        res.data.forEach((entry) => {
-          const key = entry.date;
-          if (!normalized[key]) normalized[key] = [];
-          normalized[key].push(entry);
-        });
-      } else if (typeof res.data === "object") {
-        Object.assign(normalized, res.data);
-      }
-      setEntriesByDate(normalized);
+      const res = await api.get("/employees");
+      const cleanEmployees = (res.data || []).filter(
+        (emp) => emp.id && emp.name && !emp.name.toLowerCase().includes("extra")
+      );
+      setEmployees(cleanEmployees);
+      employeesLoadedRef.current = true;
     } catch (err) {
-      console.error("Failed to load entries:", err);
+      console.error("Failed to fetch employees:", err);
     }
-  }, [currentMonth]);
-
-  const fetchHolidays = useCallback(async () => {
-    try {
-      const monthStr = format(currentMonth, "yyyy-MM");
-      const res = await api.get(`/holidays?month=${monthStr}`);
-
-      const normalized = {};
-      if (Array.isArray(res.data)) {
-        res.data.forEach((h) => {
-          const key = h.date;
-          if (!normalized[key]) normalized[key] = [];
-          normalized[key].push(h);
-        });
-      }
-      setHolidaysByDate(normalized);
-    } catch (err) {
-      console.error("Failed to load holidays:", err);
-    }
-  }, [currentMonth]);
-
-  const fetchAlerts = useCallback(async () => {
-    try {
-      const monthStr = format(currentMonth, "yyyy-MM");
-      const res = await api.get(`/alerts?month=${monthStr}`);
-
-      const normalized = {};
-      if (Array.isArray(res.data)) {
-        res.data.forEach((a) => {
-          const key = a.date;
-          if (!normalized[key]) normalized[key] = [];
-          normalized[key].push(a);
-        });
-      }
-      setAlertsByDate(normalized);
-    } catch (err) {
-      console.error("Failed to load alerts:", err);
-    }
-  }, [currentMonth]);
-
-  useEffect(() => {
-    fetchEntries();
-    fetchHolidays();
-    fetchAlerts();
-  }, [fetchEntries, fetchHolidays, fetchAlerts]);
-
-  const monthStart = startOfMonth(currentMonth);
-  const monthEnd = endOfMonth(currentMonth);
-  const days = eachDayOfInterval({ start: monthStart, end: monthEnd });
-  const firstDayWeekday = getDay(monthStart);
-  const emptyCells = Array(firstDayWeekday).fill(null);
+  }, [isAdmin]);
 
   const handlePrevMonth = () => {
     setCurrentMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
@@ -169,16 +161,14 @@ export default function Tracker() {
 
   const isCurrentMonthToday = isSameMonth(currentMonth, today);
 
-  /**
-   * ✅ NEW: open modal logic
-   * - Admin: opens normal AddEntryModal (entries/holidays/alerts/planned)
-   * - Employee: opens AddEntryModal in "planned only" mode
-   */
-  const openModal = (date, entry = null, index = null) => {
+  const openModal = async (date, entry = null, index = null) => {
     setSelectedDate(date);
     setEntryToEdit(entry);
     setEditIndex(index);
     setIsModalOpen(true);
+
+    // ✅ only admins need employees list for Entries tab
+    await ensureEmployeesLoaded();
   };
 
   const closeModal = () => {
@@ -188,7 +178,7 @@ export default function Tracker() {
     setEditIndex(null);
   };
 
-  // ✅ existing entries save (admin only)
+  // ✅ save entry (admin only) – updates local state; no extra delayed fetch needed
   const saveEntry = async (newEntriesOrEdited, editIndex = null) => {
     if (!isAdmin) return;
     if (!selectedDate) return;
@@ -249,8 +239,8 @@ export default function Tracker() {
       }
 
       setEntriesByDate((prev) => {
-        const newState = { ...prev };
-        const dayEntries = [...(newState[dateKey] || [])];
+        const next = { ...prev };
+        const dayEntries = [...(next[dateKey] || [])];
 
         if (editIndex !== null && savedEntries.length === 1) {
           dayEntries[editIndex] = savedEntries[0];
@@ -258,11 +248,9 @@ export default function Tracker() {
           dayEntries.push(...savedEntries);
         }
 
-        newState[dateKey] = dayEntries;
-        return newState;
+        next[dateKey] = dayEntries;
+        return next;
       });
-
-      setTimeout(fetchEntries, 300);
     } catch (err) {
       console.error("Save failed:", {
         message: err.message,
@@ -275,7 +263,6 @@ export default function Tracker() {
     closeModal();
   };
 
-  // ✅ existing delete (admin only)
   const requestDelete = (dateKey, index) => {
     if (!isAdmin) return;
     setDeleteTarget({ dateKey, index });
@@ -301,13 +288,12 @@ export default function Tracker() {
     setEntriesByDate((prev) => {
       const dayEntries = [...(prev[dateKey] || [])];
       dayEntries.splice(index, 1);
-      const newEntries = { ...prev };
-      if (dayEntries.length === 0) delete newEntries[dateKey];
-      else newEntries[dateKey] = dayEntries;
-      return newEntries;
+      const next = { ...prev };
+      if (dayEntries.length === 0) delete next[dateKey];
+      else next[dateKey] = dayEntries;
+      return next;
     });
 
-    await fetchEntries();
     setIsConfirmOpen(false);
     setDeleteTarget(null);
   };
@@ -457,7 +443,7 @@ export default function Tracker() {
                     holidays={dayHolidays}
                     alerts={dayAlerts}
                     filterStatus={filterStatus}
-                    // ✅ Admin can click to open full modal; Employee can click too (planned leave only mode)
+                    todayKey={todayKey}
                     onClick={() => openModal(day)}
                     onDelete={isAdmin ? (index) => requestDelete(dateKey, index) : undefined}
                     onEdit={isAdmin ? (entry, index) => openModal(day, entry, index) : undefined}
@@ -468,43 +454,29 @@ export default function Tracker() {
           </div>
         </div>
 
-        {/* ✅ NEW: both Admin & Employee can open modal
-            - Admin: full modal (entries/holidays/alerts/planned)
-            - Employee: planned-only modal
-        */}
         {(isAdmin || isEmployee) && (
           <AddEntryModal
             isOpen={isModalOpen}
             onClose={closeModal}
-            onSave={saveEntry} // admin only (inside modal we also block entries tab for employee)
+            onSave={saveEntry}
             selectedDate={selectedDate}
             entryToEdit={entryToEdit}
             editIndex={editIndex}
             employees={employees}
-            currentUser={user} // ✅ NEW
-
-            // ✅ Admin full access flags
+            currentUser={user}
             canManageHolidays={isAdmin}
             canManageAlerts={isAdmin}
-
             holidays={
-              selectedDate
-                ? (holidaysByDate[format(selectedDate, "yyyy-MM-dd")] || [])
-                : []
+              selectedDate ? (holidaysByDate[format(selectedDate, "yyyy-MM-dd")] || []) : []
             }
-            onHolidayChanged={fetchHolidays}
-
+            onHolidayChanged={fetchMonthData}
             alerts={
-              selectedDate
-                ? (alertsByDate[format(selectedDate, "yyyy-MM-dd")] || [])
-                : []
+              selectedDate ? (alertsByDate[format(selectedDate, "yyyy-MM-dd")] || []) : []
             }
             onCreateAlert={(payload) => api.post("/alerts", payload)}
             onUpdateAlert={(id, payload) => api.put(`/alerts/${id}`, payload)}
             onDeleteAlert={(id) => api.delete(`/alerts/${id}`)}
-            onAlertChanged={fetchAlerts}
-
-            // ✅ NEW: Planned Forced Leave settings
+            onAlertChanged={fetchMonthData}
             plannedLeaves={
               selectedDate
                 ? ((entriesByDate[format(selectedDate, "yyyy-MM-dd")] || []).filter(
@@ -512,9 +484,7 @@ export default function Tracker() {
                   ))
                 : []
             }
-            onPlChanged={fetchEntries}
-
-            // ✅ IMPORTANT: employee UI is planned-only
+            onPlChanged={fetchMonthData}
             plannedOnly={isEmployee && !isAdmin}
           />
         )}

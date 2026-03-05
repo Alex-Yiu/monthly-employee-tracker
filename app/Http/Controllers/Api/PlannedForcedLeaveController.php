@@ -54,11 +54,13 @@ class PlannedForcedLeaveController extends Controller
             abort(401, 'Unauthenticated.');
         }
 
+        // direct link
         if (!empty($user->employee_id)) {
             $emp = Employee::find($user->employee_id);
             if ($emp) return $emp;
         }
 
+        // name match
         $userName = $this->userDisplayName($user);
         $needle = $this->normalizeName($userName);
 
@@ -91,17 +93,35 @@ class PlannedForcedLeaveController extends Controller
     {
         $request->validate([
             'month' => ['nullable', 'regex:/^\d{4}-\d{2}$/'],
+            'months' => ['nullable', 'array'],
+            'months.*' => ['regex:/^\d{4}-\d{2}$/'],
         ]);
+
+        $months = $request->query('months', null);
+
+        if (is_string($months)) {
+            $months = [$months];
+        }
 
         $q = CalendarEntry::query()->where('status', 'planned_forced_leave');
 
-        if ($request->filled('month')) {
+        if (is_array($months) && count($months) > 0) {
+            $q->where(function ($sub) use ($months) {
+                foreach ($months as $m) {
+                    $sub->orWhere('date', 'like', $m . '%');
+                }
+            });
+        } elseif ($request->filled('month')) {
             $q->where('date', 'like', $request->month . '%');
         }
 
         return response()->json($q->orderBy('date')->orderBy('id')->get());
     }
 
+    /**
+     * ✅ THIS WAS MISSING (your route calls it)
+     * POST /planned-forced-leaves
+     */
     public function store(Request $request)
     {
         $user = $request->user();
@@ -149,7 +169,7 @@ class PlannedForcedLeaveController extends Controller
         $displayName = $employee ? $employee->name : $this->userDisplayName($user);
 
         $entry = CalendarEntry::create([
-            'employee_id' => $employee?->id,     // can be null for admin-not-in-employees
+            'employee_id' => $employee?->id, // can be null for admin-not-in-employees
             'created_by'  => $user->id,
             'date'        => $validated['date'],
             'name'        => $displayName,

@@ -4,7 +4,7 @@ import {
   IconNote,
   IconCalendarEvent,
   IconX,
-  IconAlertTriangle, // ✅ changed
+  IconAlertTriangle,
 } from "@tabler/icons-react";
 
 export default function CalendarCell({
@@ -16,10 +16,13 @@ export default function CalendarCell({
   onClick,
   onDelete,
   onEdit,
+
+  // ✅ NEW: parent provides this so we don't new Date() in every cell render
+  todayKey,
 }) {
   const dayNumber = format(date, "d");
-  const today = new Date();
-  const isCurrentDay = format(date, "yyyy-MM-dd") === format(today, "yyyy-MM-dd");
+  const dateKey = format(date, "yyyy-MM-dd");
+  const isCurrentDay = todayKey ? dateKey === todayKey : false;
 
   const [showHolidays, setShowHolidays] = useState(false);
   const [showAlerts, setShowAlerts] = useState(false);
@@ -27,68 +30,69 @@ export default function CalendarCell({
   const hasHolidays = holidays.length > 0;
   const hasAlerts = alerts.length > 0;
 
-  const plannedLeaves = useMemo(
-    () => entries.filter((e) => e.status === "planned_forced_leave"),
-    [entries]
-  );
-
-  /**
-   * ✅ Normal entries (exclude planned_forced_leave)
-   * ✅ IMPORTANT: attach original index so edit/delete still works after sorting
-   */
-  const normalEntriesWithIndex = useMemo(() => {
-    return entries
-      .map((e, idx) => ({ ...e, __originalIndex: idx }))
-      .filter((e) => e.status !== "planned_forced_leave");
+  // ✅ planned leaves (no heavy copies)
+  const plannedLeaves = useMemo(() => {
+    if (!entries?.length) return [];
+    return entries.filter((e) => e.status === "planned_forced_leave");
   }, [entries]);
 
   /**
-   * ✅ SORT FOR UI ONLY:
-   * - Put "on_duty" entries at the top
-   * - Keep everything else in original order
+   * ✅ Normal entries (exclude planned_forced_leave)
+   * ✅ Keep original index for edit/delete even after sort
    */
   const sortedNormalEntries = useMemo(() => {
+    if (!entries?.length) return [];
+
     const PRIORITY_STATUS = "on_duty";
 
-    return [...normalEntriesWithIndex].sort((a, b) => {
-      const aPri = a.status === PRIORITY_STATUS ? 0 : 1;
-      const bPri = b.status === PRIORITY_STATUS ? 0 : 1;
+    // build list WITHOUT spreading/cloning each entry object
+    const normals = [];
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i];
+      if (e?.status !== "planned_forced_leave") {
+        normals.push({ e, idx: i });
+      }
+    }
 
+    // sort: on_duty first, stable inside groups
+    normals.sort((a, b) => {
+      const aPri = a.e.status === PRIORITY_STATUS ? 0 : 1;
+      const bPri = b.e.status === PRIORITY_STATUS ? 0 : 1;
       if (aPri !== bPri) return aPri - bPri;
-
-      // Stable order inside same group
-      return a.__originalIndex - b.__originalIndex;
+      return a.idx - b.idx;
     });
-  }, [normalEntriesWithIndex]);
 
-  // ✅ Used only for empty-state checks (holiday/alert available messages)
+    return normals;
+  }, [entries]);
+
+  // used only for empty state labels
   const filteredEntries = useMemo(() => {
     if (filterStatus === "all") return sortedNormalEntries;
-    return sortedNormalEntries.filter((e) => e.status === filterStatus);
+    return sortedNormalEntries.filter((x) => x.e.status === filterStatus);
   }, [sortedNormalEntries, filterStatus]);
 
   const handleCellClick = () => {
     if (typeof onClick === "function") onClick();
   };
 
-  const handleEditClick = (entry, index, e) => {
-    e.stopPropagation();
+  const handleEditClick = (entry, index, ev) => {
+    ev.stopPropagation();
     if (typeof onEdit === "function") onEdit(entry, index);
   };
 
-  const handleDeleteClick = (index, e) => {
-    e.stopPropagation();
+  const handleDeleteClick = (index, ev) => {
+    ev.stopPropagation();
     if (typeof onDelete === "function") onDelete(index);
   };
 
-  const toggleHolidayView = (e) => {
-    e.stopPropagation();
+  const toggleHolidayView = (ev) => {
+    ev.stopPropagation();
     setShowAlerts(false);
     setShowHolidays((v) => !v);
   };
 
-  const toggleAlertView = (e) => {
-    e.stopPropagation();
+  const toggleAlertView = (ev) => {
+    ev.stopPropagation();
     setShowHolidays(false);
     setShowAlerts((v) => !v);
   };
@@ -100,7 +104,6 @@ export default function CalendarCell({
       ? "bg-[#E64444]/10 border-[#E64444]/20 text-[#B91C1C]"
       : "bg-[#4196E4]/10 border-[#4196E4]/20 text-[#1D4ED8]";
 
-  // ✅ PL pill style (matches your screenshot)
   const plPillStyle = {
     backgroundColor: "#F8E8E8",
     borderColor: "#FFA8A8",
@@ -172,8 +175,8 @@ export default function CalendarCell({
               <p className="text-xs font-semibold text-gray-700">Alert</p>
               <button
                 type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
+                onClick={(ev) => {
+                  ev.stopPropagation();
                   setShowAlerts(false);
                 }}
                 className="p-1 rounded hover:bg-gray-100"
@@ -200,8 +203,8 @@ export default function CalendarCell({
               <p className="text-xs font-semibold text-gray-700">Holidays</p>
               <button
                 type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
+                onClick={(ev) => {
+                  ev.stopPropagation();
                   setShowHolidays(false);
                 }}
                 className="p-1 rounded hover:bg-gray-100"
@@ -223,7 +226,7 @@ export default function CalendarCell({
           </div>
         ) : (
           <>
-            {/* ✅ PL pills always shown (independent of filter) */}
+            {/* ✅ PL pills always visible */}
             {plannedLeaves.map((pl) => (
               <div
                 key={`pl-${pl.id}`}
@@ -236,15 +239,14 @@ export default function CalendarCell({
               </div>
             ))}
 
-            {/* ✅ Normal entries (sorted for UI: on_duty first) */}
-            {sortedNormalEntries.map((entry) => {
-              const originalIndex = entry.__originalIndex;
+            {/* ✅ Normal entries */}
+            {sortedNormalEntries.map(({ e: entry, idx }) => {
               const isMatching = filterStatus === "all" || entry.status === filterStatus;
 
               return (
                 <div
-                  key={entry.id || originalIndex}
-                  onClick={(e) => handleEditClick(entry, originalIndex, e)}
+                  key={entry.id || idx}
+                  onClick={(ev) => handleEditClick(entry, idx, ev)}
                   className={`
                     relative flex items-center gap-2 px-2.5 py-1.5 rounded text-white text-sm truncate cursor-pointer
                     transition-all duration-200
@@ -260,7 +262,7 @@ export default function CalendarCell({
 
                   {typeof onDelete === "function" && (
                     <button
-                      onClick={(e) => handleDeleteClick(originalIndex, e)}
+                      onClick={(ev) => handleDeleteClick(idx, ev)}
                       className={`
                         text-white hover:text-red-200
                         text-xl font-bold leading-none

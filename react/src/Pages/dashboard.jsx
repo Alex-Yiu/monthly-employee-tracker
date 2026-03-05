@@ -13,6 +13,7 @@ import {
   IconUserMinus,
   IconClockExclamation,
   IconDeviceLaptop,
+  IconBrowserCheck,
 } from "@tabler/icons-react";
 
 // ✅ NEW
@@ -43,15 +44,12 @@ function buildMonthRanges(monthNumbers) {
     }
   }
   ranges.push([start, prev]);
-
   return ranges;
 }
 
 function formatRangesLong(monthNumbers, year) {
   if (!monthNumbers.length) return `${year}`;
-
   const sorted = [...monthNumbers].sort((a, b) => a - b);
-
   if (sorted.length === 12) return `January – December ${year}`;
 
   const ranges = buildMonthRanges(sorted);
@@ -67,10 +65,8 @@ function formatRangesShort(monthNumbers) {
   if (!monthNumbers.length) return "Select months";
 
   const sorted = [...monthNumbers].sort((a, b) => a - b);
-
   if (sorted.length === 12) return "All months";
 
-  // if strictly consecutive, show "January – March"
   const isConsecutive = sorted.every((m, i) => i === 0 || m === sorted[i - 1] + 1);
   if (isConsecutive && sorted.length > 1) {
     return `${MONTHS[sorted[0] - 1]} – ${MONTHS[sorted[sorted.length - 1] - 1]}`;
@@ -119,6 +115,9 @@ export default function Dashboard() {
   const [cto, setCto] = useState([]);
   const [onDuty, setOnDuty] = useState([]);
 
+  // ✅ planned forced leaves state (now comes from /dashboard/all)
+  const [plannedForcedLeaves, setPlannedForcedLeaves] = useState([]);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -154,7 +153,7 @@ export default function Dashboard() {
     return [...selectedMonths].sort((a, b) => a - b);
   }, [selectedMonths]);
 
-  // ✅ NEW: persist filter while logged in
+  // ✅ persist filter while logged in
   useEffect(() => {
     if (!isAuthenticated) return;
     setDashboardFilter({ year: selectedYear, months: sortedMonths });
@@ -168,32 +167,64 @@ export default function Dashboard() {
     return formatRangesShort(sortedMonths);
   }, [sortedMonths]);
 
+  // ✅ helper: apply response to state
+  const applyDashboardData = (data) => {
+    setStats(data.stats || {});
+    setOnLeaveNotFiled(data.on_leave_not_filed || []);
+    setAutoOffsetNotFiled(data.auto_offset_not_filed || []);
+    setOnLeave(data.on_leave || []);
+    setAutoOffset(data.auto_offset || []);
+    setCto(data.cto || []);
+    setOnDuty(data.on_duty || []);
+    setPlannedForcedLeaves(data.planned_forced_leaves || []);
+  };
+
   useEffect(() => {
     if (!isAuthenticated) return;
 
+    const controller = new AbortController();
+
     const fetchDashboardData = async () => {
-      setLoading(true);
       setError(null);
 
       const monthsParam = sortedMonths.map((m) => {
         return `${selectedYear}-${String(m).padStart(2, "0")}`;
       });
 
+      // ✅ Cache key (fast refresh)
+      const cacheKey = `dashboard_cache:${selectedYear}:${monthsParam.join(",")}`;
+
+      // ✅ If cached, show immediately (no long spinner)
+      const cachedRaw = sessionStorage.getItem(cacheKey);
+      if (cachedRaw) {
+        try {
+          const cached = JSON.parse(cachedRaw);
+          applyDashboardData(cached);
+          setLoading(false);
+        } catch {
+          // ignore broken cache
+        }
+      } else {
+        setLoading(true);
+      }
+
       try {
-        const res = await api.get("/dashboard/all", {
+        const dashboardRes = await api.get("/dashboard/all", {
           params: { months: monthsParam },
+          signal: controller.signal,
         });
 
-        const data = res.data;
+        const data = dashboardRes.data || {};
 
-        setStats(data.stats || {});
-        setOnLeaveNotFiled(data.on_leave_not_filed || []);
-        setAutoOffsetNotFiled(data.auto_offset_not_filed || []);
-        setOnLeave(data.on_leave || []);
-        setAutoOffset(data.auto_offset || []);
-        setCto(data.cto || []);
-        setOnDuty(data.on_duty || []);
+        // ✅ Save cache
+        sessionStorage.setItem(cacheKey, JSON.stringify(data));
+
+        // ✅ Update UI with latest
+        applyDashboardData(data);
       } catch (err) {
+        // Axios cancel / abort: ignore
+        if (err?.name === "CanceledError" || err?.code === "ERR_CANCELED") return;
+
         console.error("Dashboard fetch error:", err.response?.data || err.message);
         setError("Failed to load dashboard data. Please try again.");
       } finally {
@@ -202,6 +233,9 @@ export default function Dashboard() {
     };
 
     fetchDashboardData();
+
+    // cleanup: cancel in-flight request
+    return () => controller.abort();
   }, [isAuthenticated, selectedYear, sortedMonths, navigate]);
 
   if (loading) {
@@ -229,9 +263,13 @@ export default function Dashboard() {
       <main className="bg-white min-h-screen pt-16 md:pt-20">
         <div className="max-w-7xl mx-auto px-6 py-8 space-y-10">
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-            <h1 className="text-2xl font-bold text-gray-900">
-              Dashboard Overview
-            </h1>
+            <div className="space-y-1">
+              <h1 className="text-2xl font-bold text-gray-900">
+                Dashboard Overview
+              </h1>
+              {/* optional label if you want */}
+              {/* <p className="text-sm text-gray-500">{headerLabel}</p> */}
+            </div>
 
             <div className="flex items-center gap-3">
               {/* Year Dropdown */}
@@ -456,6 +494,10 @@ export default function Dashboard() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <TableCard title="On leave (Not filed)" icon={IconUserMinus} data={onLeaveNotFiled} />
             <TableCard title="Auto-offset (Not filed)" icon={IconClockExclamation} data={autoOffsetNotFiled} />
+
+            {/* ✅ Planned forced leaves now loaded from /dashboard/all */}
+            <TableCard title="Planned forced leaves" icon={IconBrowserCheck} data={plannedForcedLeaves} />
+
             <TableCard title="On leave" icon={IconDoorExit} data={onLeave} />
             <TableCard title="Auto-Offset" icon={IconUserOff} data={autoOffset} />
             <TableCard title="CTO" icon={IconPerspectiveOff} data={cto} />

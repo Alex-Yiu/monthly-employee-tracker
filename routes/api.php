@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\EmployeeController;
 use App\Http\Controllers\Api\CalendarEntryController;
 use App\Http\Controllers\Api\ActivityLogController;
 use App\Http\Controllers\Api\ProfilePhotoController;
+use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\CompanyHolidayController;
 use App\Http\Controllers\Api\CompanyAlertController;
 use App\Http\Controllers\Api\PlannedForcedLeaveController;
@@ -18,6 +19,17 @@ Route::get('/ping', function () {
         'app' => base_path(),
     ]);
 });
+
+/**
+ * ✅ NEW (Performance): single endpoint for calendar month data
+ * Returns entries + holidays + alerts in one request for a given month.
+ *
+ * Frontend can call:
+ *   GET /api/calendar/month-data?month=YYYY-MM
+ *
+ * NOTE: You must implement CalendarEntryController@monthData (or change controller/method here).
+ */
+Route::get('/calendar/month-data', [CalendarEntryController::class, 'monthData']);
 
 // ✅ PUBLIC: holidays + alerts visible without auth
 Route::get('/holidays', [CompanyHolidayController::class, 'index']);
@@ -69,11 +81,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/activity-logs', [ActivityLogController::class, 'index']);
 
     // ✅ Profile
-    Route::post('/profile/photo', [ProfilePhotoController::class, 'update']);
-    Route::post('/profile/avatar', [ProfilePhotoController::class, 'avatar']); // ✅ UPDATED (preset avatar endpoint)
-
-    // (keep your profile update route as-is)
-    Route::put('/profile', [\App\Http\Controllers\Api\ProfileController::class, 'update']);
+    Route::post('/profile/photo', [ProfilePhotoController::class, 'update']); // upload custom photo
+    Route::post('/profile/avatar', [ProfileController::class, 'setAvatar']);  // preset avatars ✅ (fixed)
+    Route::put('/profile', [ProfileController::class, 'update']);             // admin-only profile info update
 
     // Alerts (admin-only writes inside controller)
     Route::post('/alerts', [CompanyAlertController::class, 'store']);

@@ -14,7 +14,7 @@ import {
 } from "@tabler/icons-react";
 import { format } from "date-fns";
 
-export default function TableCard({
+function TableCard({
   title,
   icon: Icon = IconFilesOff,
   data = [],
@@ -22,12 +22,16 @@ export default function TableCard({
 }) {
   let iconBg = "bg-gray-100";
   let iconColor = "text-gray-700";
+
   if (title.includes("On leave (Not filed)")) {
     iconBg = "bg-[#FBBE80]";
     iconColor = "text-white";
   } else if (title.includes("Auto-offset (Not filed)")) {
     iconBg = "bg-[#B4A7D6]";
     iconColor = "text-white";
+  } else if (title === "Planned forced leaves") {
+    iconBg = "bg-[#FEE2E2]";
+    iconColor = "text-[#B91C1C]";
   } else if (title === "On leave") {
     iconBg = "bg-[#E64444]";
     iconColor = "text-white";
@@ -46,18 +50,15 @@ export default function TableCard({
     title.includes("On leave (Not filed)") ||
     title.includes("Auto-offset (Not filed)");
 
-  // ✅ Leave cards accordion + badge
   const isLeaveCard = title === "On leave" || title.includes("On leave (Not filed)");
-
-  // ✅ NEW: CTO card accordion + history
   const isCtoCard = title === "CTO";
-
-  // ✅ Accordion applies to Leave + CTO
   const hasAccordion = isLeaveCard || isCtoCard;
 
   const [expandedId, setExpandedId] = useState(null);
 
-  // ✅ sorting state (default: total desc)
+  const DEFAULT_VISIBLE_ROWS = 5;
+  const [showAllRows, setShowAllRows] = useState(false);
+
   const SORTS = {
     TOTAL_DESC: "TOTAL_DESC",
     TOTAL_ASC: "TOTAL_ASC",
@@ -66,11 +67,9 @@ export default function TableCard({
   };
   const [sortMode, setSortMode] = useState(SORTS.TOTAL_DESC);
 
-  // ✅ kebab menu state
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
 
-  // close menu on outside click
   useEffect(() => {
     const onDown = (e) => {
       if (!menuRef.current) return;
@@ -87,7 +86,6 @@ export default function TableCard({
     return { lastName, rest };
   };
 
-  // normalize for consistent A-Z sorting
   const normalize = (s = "") => s.toString().trim().toLowerCase();
 
   const getFullNameForSort = (row) => {
@@ -115,9 +113,25 @@ export default function TableCard({
     return list.sort(withTie(byTotalDesc));
   }, [data, sortMode]);
 
-  // =========================
-  // Leave helpers (existing)
-  // =========================
+  const visibleData = useMemo(() => {
+    if (showAllRows) return sortedData;
+    return sortedData.slice(0, DEFAULT_VISIBLE_ROWS);
+  }, [sortedData, showAllRows]);
+
+  const canToggleRows = sortedData.length > DEFAULT_VISIBLE_ROWS;
+
+  useEffect(() => {
+    if (showAllRows) return;
+    const visibleIds = new Set(
+      sortedData
+        .slice(0, DEFAULT_VISIBLE_ROWS)
+        .map((row, index) => row.employee_id || row.id || row.name || index)
+    );
+    if (expandedId != null && !visibleIds.has(expandedId)) {
+      setExpandedId(null);
+    }
+  }, [showAllRows, sortedData, expandedId]);
+
   const renderLeaveType = (leaveType, leaveOther) => {
     if (!leaveType) return null;
     if (leaveType === "Others") return (leaveOther || "").trim() || "Others";
@@ -129,11 +143,7 @@ export default function TableCard({
     return renderLeaveType(latest?.leave_type, latest?.leave_type_other);
   };
 
-  // =========================
-  // ✅ CTO helpers (NEW)
-  // =========================
   const getCtoEntryType = (e) => {
-    // backend can send type or status (you showed both)
     const t = (e?.type || e?.status || "").toString().trim().toLowerCase();
     if (t === "auto_offset" || t === "auto-offset") return "auto_offset";
     if (t === "cto") return "cto";
@@ -151,9 +161,6 @@ export default function TableCard({
     return t === "auto_offset";
   };
 
-  // =========================
-  // History renderers
-  // =========================
   const renderLeaveHistory = (row) => {
     const entries = row.entries || [];
     if (entries.length === 0) {
@@ -226,8 +233,6 @@ export default function TableCard({
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <p className="text-sm font-medium text-gray-900">{label}</p>
-
-                        {/* ✅ ONLY show badge for Auto-Offset (no redundant CTO badge) */}
                         {type === "auto_offset" ? (
                           <span className="text-[11px] px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
                             Auto-Offset
@@ -259,9 +264,6 @@ export default function TableCard({
     );
   };
 
-  // =========================
-  // Sort menu UI
-  // =========================
   const SortItem = ({ active, icon, label, onClick }) => (
     <button
       type="button"
@@ -294,7 +296,6 @@ export default function TableCard({
           <h3 className="text-base font-semibold text-gray-900">{title}</h3>
         </div>
 
-        {/* ✅ kebab menu */}
         <div className="relative" ref={menuRef}>
           <button
             type="button"
@@ -357,119 +358,136 @@ export default function TableCard({
 
       <div className="overflow-x-auto">
         {sortedData.length > 0 ? (
-          <table className="min-w-full divide-y divide-gray-200">
-            <thead className="bg-gray-50">
-              <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  EMPLOYEE
-                </th>
-                <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  TOTAL
-                </th>
-              </tr>
-            </thead>
+          <>
+            <table className="min-w-full divide-y divide-gray-200">
+              <thead className="bg-gray-50">
+                <tr>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    EMPLOYEE
+                  </th>
+                  <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    TOTAL
+                  </th>
+                </tr>
+              </thead>
 
-            <tbody className="bg-white divide-y divide-gray-200">
-              {sortedData.map((row, index) => {
-                let rowBgClass = "";
-                let textClass = "text-gray-900";
+              <tbody className="bg-white divide-y divide-gray-200">
+                {visibleData.map((row, index) => {
+                  let rowBgClass = "";
+                  let textClass = "text-gray-900";
 
-                // ✅ smoother highlight (same meaning/colors, just softer)
-                if (title === "CTO") {
-                  if ((row.total || 0) >= 5) {
-                    rowBgClass = "bg-red-50/70";
-                    textClass = "text-red-700 font-semibold";
-                  } else if ((row.total || 0) === 4) {
-                    rowBgClass = "bg-amber-50/70";
-                    textClass = "text-amber-700 font-semibold";
+                  if (title === "CTO") {
+                    if ((row.total || 0) >= 5) {
+                      rowBgClass = "bg-red-50/70";
+                      textClass = "text-red-700 font-semibold";
+                    } else if ((row.total || 0) === 4) {
+                      rowBgClass = "bg-amber-50/70";
+                      textClass = "text-amber-700 font-semibold";
+                    }
+                  } else if (isWarningTable) {
+                    if ((row.total || 0) >= 5) {
+                      rowBgClass = "bg-red-50/60";
+                      textClass = "text-red-700";
+                    } else if ((row.total || 0) === 4) {
+                      rowBgClass = "bg-amber-50/60";
+                      textClass = "text-amber-700";
+                    }
                   }
-                } else if (isWarningTable) {
-                  if ((row.total || 0) >= 5) {
-                    rowBgClass = "bg-red-50/60";
-                    textClass = "text-red-700";
-                  } else if ((row.total || 0) === 4) {
-                    rowBgClass = "bg-amber-50/60";
-                    textClass = "text-amber-700";
-                  }
-                }
 
-                const { lastName, rest } = getNameParts(row.name);
+                  const { lastName, rest } = getNameParts(row.name);
 
-                const rowId = row.employee_id || row.id || row.name || index;
-                const isOpen = expandedId === rowId;
+                  const rowId = row.employee_id || row.id || row.name || index;
+                  const isOpen = expandedId === rowId;
 
-                const rowClickable = hasAccordion;
+                  const rowClickable = hasAccordion;
 
-                // Leave badge: show latest leave type
-                const leaveBadge = isLeaveCard ? getLatestLeaveLabel(row) : null;
+                  const leaveBadge = isLeaveCard ? getLatestLeaveLabel(row) : null;
+                  const showAutoOffsetBadge = isCtoCard ? getLatestCtoHasAutoOffset(row) : false;
 
-                // ✅ CTO badge: ONLY show Auto-Offset badge if latest is auto_offset
-                const showAutoOffsetBadge = isCtoCard ? getLatestCtoHasAutoOffset(row) : false;
-
-                return (
-                  <React.Fragment key={rowId}>
-                    <tr
-                      className={`hover:bg-gray-50 transition-colors ${rowBgClass} ${
-                        rowClickable ? "cursor-pointer" : ""
-                      }`}
-                      onClick={() => {
-                        if (!rowClickable) return;
-                        setExpandedId(isOpen ? null : rowId);
-                      }}
-                      title={rowClickable ? "Click to view history" : undefined}
-                    >
-                      <td className={`px-6 py-4 whitespace-nowrap text-sm ${textClass}`}>
-                        <div className="flex items-center gap-2">
-                          {hasAccordion ? (
-                            isOpen ? (
-                              <IconChevronUp size={18} className="text-gray-400" />
-                            ) : (
-                              <IconChevronDown size={18} className="text-gray-400" />
-                            )
-                          ) : null}
-
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="font-semibold truncate">
-                              {lastName}
-                              {rest ? `, ${rest}` : ""}
-                            </span>
-
-                            {/* Leave badge */}
-                            {leaveBadge ? (
-                              <span className="shrink-0 text-[11px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 border border-gray-200">
-                                {leaveBadge}
-                              </span>
+                  return (
+                    <React.Fragment key={rowId}>
+                      <tr
+                        className={`hover:bg-gray-50 transition-colors ${rowBgClass} ${
+                          rowClickable ? "cursor-pointer" : ""
+                        }`}
+                        onClick={() => {
+                          if (!rowClickable) return;
+                          setExpandedId(isOpen ? null : rowId);
+                        }}
+                        title={rowClickable ? "Click to view history" : undefined}
+                      >
+                        <td className={`px-6 py-4 whitespace-nowrap text-sm ${textClass}`}>
+                          <div className="flex items-center gap-2">
+                            {hasAccordion ? (
+                              isOpen ? (
+                                <IconChevronUp size={18} className="text-gray-400" />
+                              ) : (
+                                <IconChevronDown size={18} className="text-gray-400" />
+                              )
                             ) : null}
 
-                            {/* ✅ CTO: only auto-offset indicator */}
-                            {showAutoOffsetBadge ? (
-                              <span className="shrink-0 text-[11px] px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-                                Auto-Offset
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="font-semibold truncate">
+                                {lastName}
+                                {rest ? `, ${rest}` : ""}
                               </span>
-                            ) : null}
+
+                              {leaveBadge ? (
+                                <span className="shrink-0 text-[11px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 border border-gray-200">
+                                  {leaveBadge}
+                                </span>
+                              ) : null}
+
+                              {showAutoOffsetBadge ? (
+                                <span className="shrink-0 text-[11px] px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                                  Auto-Offset
+                                </span>
+                              ) : null}
+                            </div>
                           </div>
-                        </div>
-                      </td>
+                        </td>
 
-                      <td className={`px-6 py-4 whitespace-nowrap text-sm ${textClass} text-right`}>
-                        {row.total || 0}
-                      </td>
-                    </tr>
-
-                    {/* ✅ History drawer */}
-                    {hasAccordion && isOpen && (
-                      <tr className="bg-white">
-                        <td colSpan={2} className="p-0">
-                          {isLeaveCard ? renderLeaveHistory(row) : null}
-                          {isCtoCard ? renderCtoHistory(row) : null}
+                        <td className={`px-6 py-4 whitespace-nowrap text-sm ${textClass} text-right`}>
+                          {row.total || 0}
                         </td>
                       </tr>
-                    )}
-                  </React.Fragment>
-                );
-              })}
-            </tbody>
-          </table>
+
+                      {hasAccordion && isOpen && (
+                        <tr className="bg-white">
+                          <td colSpan={2} className="p-0">
+                            {isLeaveCard ? renderLeaveHistory(row) : null}
+                            {isCtoCard ? renderCtoHistory(row) : null}
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+
+            {canToggleRows ? (
+              <div className="flex justify-end px-5 py-3 bg-white border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => setShowAllRows((v) => !v)}
+                  className="inline-flex items-center gap-2 text-sm font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-50 px-3 py-2 rounded-md transition"
+                >
+                  {showAllRows ? (
+                    <>
+                      Show less
+                      <IconChevronUp size={18} className="text-gray-500" />
+                    </>
+                  ) : (
+                    <>
+                      View all ({sortedData.length})
+                      <IconChevronDown size={18} className="text-gray-500" />
+                    </>
+                  )}
+                </button>
+              </div>
+            ) : null}
+          </>
         ) : (
           <div className="py-12 text-center text-gray-500">
             <p className="text-lg font-medium">No data yet</p>
@@ -483,3 +501,5 @@ export default function TableCard({
     </div>
   );
 }
+
+export default React.memo(TableCard);
