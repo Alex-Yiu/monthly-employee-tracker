@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { IconX, IconCheck } from "@tabler/icons-react";
+import React, { useEffect, useMemo } from "react";
+import { IconX, IconCheck, IconUpload } from "@tabler/icons-react";
 import { PRESET_AVATARS } from "../data/presetAvatars";
 
 const BACKEND_ORIGIN = "http://127.0.0.1:8000";
@@ -27,21 +27,20 @@ const toPathname = (src) => {
   return src.startsWith("/") ? src : `/${src}`;
 };
 
-// Group avatars so rows are: FOX -> PANDA -> PIG (based on filename prefix)
-const getGroupKey = (src) => {
-  const name = String(src).split("/").pop()?.toLowerCase() || "";
+// Extract filename like "foxp3.png"
+const filenameOf = (src) => {
+  const s = String(src || "");
+  const clean = s.split("?")[0];
+  return clean.split("/").pop() || clean;
+};
+
+// Keep grouping only for layout order, not for visible labels
+const groupKey = (src) => {
+  const name = filenameOf(src).toLowerCase();
   if (name.startsWith("fox")) return "fox";
   if (name.startsWith("panda")) return "panda";
   if (name.startsWith("pig")) return "pig";
   return "other";
-};
-
-const GROUP_ORDER = ["fox", "panda", "pig", "other"];
-const GROUP_LABEL = {
-  fox: "Fox",
-  panda: "Panda",
-  pig: "Pig",
-  other: "Other",
 };
 
 export default function ProfilePickerModal({
@@ -49,11 +48,9 @@ export default function ProfilePickerModal({
   onClose,
   onPick,
   selected,
+  onUploadClick,
   loading = false,
 }) {
-  // Optional: a tiny UX improvement so users can switch between groups on small screens
-  const [activeGroup, setActiveGroup] = useState("all");
-
   useEffect(() => {
     if (!isOpen) return;
 
@@ -65,80 +62,26 @@ export default function ProfilePickerModal({
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [isOpen, onClose]);
 
-  useEffect(() => {
-    if (isOpen) setActiveGroup("all");
-  }, [isOpen]);
-
-  const stop = (e) => e.stopPropagation();
   const selectedPath = toPathname(selected);
 
-  const grouped = useMemo(() => {
-    const clean = PRESET_AVATARS.filter(Boolean).map(String);
+  const orderedAvatars = useMemo(() => {
+    const items = (PRESET_AVATARS || []).filter(Boolean).map(String);
 
-    // stable grouping + stable ordering inside each group
-    const buckets = { fox: [], panda: [], pig: [], other: [] };
-    clean.forEach((src) => {
-      const key = getGroupKey(src);
-      buckets[key] = buckets[key] || [];
-      buckets[key].push(src);
-    });
+    const by = { fox: [], panda: [], pig: [], other: [] };
+    for (const s of items) by[groupKey(s)].push(s);
 
-    // sort each group naturally-ish by filename
-    Object.keys(buckets).forEach((k) => {
-      buckets[k].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-    });
+    const sorter = (a, b) => filenameOf(a).localeCompare(filenameOf(b));
+    by.fox.sort(sorter);
+    by.panda.sort(sorter);
+    by.pig.sort(sorter);
+    by.other.sort(sorter);
 
-    return buckets;
+    return [...by.fox, ...by.panda, ...by.pig, ...by.other];
   }, []);
-
-  const groupsForTabs = GROUP_ORDER.filter((k) => grouped[k]?.length);
 
   if (!isOpen) return null;
 
-  const renderAvatarButton = (src) => {
-    const srcPath = toPathname(src);
-    const isSelected = srcPath === selectedPath;
-    const imgSrc = toAbsoluteUrl(src);
-
-    return (
-      <button
-        key={src}
-        onClick={() => onPick?.(src)}
-        disabled={loading}
-        className={`
-          relative group rounded-2xl overflow-hidden border bg-white
-          transition-all duration-200
-          focus:outline-none focus:ring-2 focus:ring-[#F28920]/35
-          ${
-            isSelected
-              ? "border-[#F28920] ring-2 ring-[#F28920]/35"
-              : "border-gray-200 hover:border-[#F28920]/60 hover:shadow-sm"
-          }
-          ${loading ? "opacity-60 cursor-not-allowed" : "cursor-pointer"}
-        `}
-        title={src.split("/").pop()}
-      >
-        <img
-          src={imgSrc}
-          alt="preset avatar"
-          className="w-full aspect-square object-cover"
-          draggable={false}
-          loading="lazy"
-          onError={(e) => {
-            e.currentTarget.src = `${BACKEND_ORIGIN}/profiles/blank.png`;
-          }}
-        />
-
-        <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors" />
-
-        {isSelected && (
-          <div className="absolute top-2 right-2 bg-white/90 rounded-full p-1 shadow">
-            <IconCheck size={16} className="text-[#F28920]" />
-          </div>
-        )}
-      </button>
-    );
-  };
+  const stop = (e) => e.stopPropagation();
 
   return (
     <div
@@ -148,102 +91,115 @@ export default function ProfilePickerModal({
       <div
         onClick={stop}
         className="
-          w-full sm:max-w-lg bg-white rounded-2xl shadow-2xl border border-white/30
-          animate-in fade-in zoom-in-95 duration-200 overflow-hidden
+          w-full sm:max-w-md md:max-w-lg bg-white rounded-3xl shadow-2xl
+          border border-white/40 overflow-hidden
+          animate-in fade-in zoom-in-95 duration-200
         "
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200">
+        <div className="flex items-start justify-between px-6 py-5 border-b border-gray-100">
           <div>
-            <h3 className="text-lg font-semibold text-gray-900">Choose a profile</h3>
-            <p className="text-sm text-gray-500">
-              Pick an avatar or upload a custom photo.
+            <h3 className="text-xl font-semibold text-gray-900 tracking-tight">
+              Choose a profile
+            </h3>
+            <p className="text-sm text-gray-500 mt-1">
+              Select an avatar or upload your own photo.
             </p>
           </div>
 
           <button
             onClick={onClose}
-            className="p-2 rounded-lg hover:bg-gray-100 transition"
+            className="p-2 rounded-xl hover:bg-gray-100 transition"
             aria-label="Close"
             disabled={loading}
           >
-            <IconX size={20} />
+            <IconX size={20} className="text-gray-700" />
           </button>
         </div>
 
-        {/* Tabs (helps on small screens, still keeps rows grouped) */}
-        <div className="px-6 pt-4">
-          <div className="flex items-center gap-2 flex-wrap">
+        {/* Body */}
+        <div className="px-6 py-5">
+          <div className="max-h-90 overflow-y-auto pr-1">
+            <div className="grid grid-cols-4 sm:grid-cols-5 gap-3">
+              {orderedAvatars.map((src) => {
+                const srcPath = toPathname(src);
+                const isSelected = srcPath === selectedPath;
+                const imgSrc = toAbsoluteUrl(src);
+
+                return (
+                  <button
+                    key={src}
+                    onClick={() => onPick?.(src)}
+                    disabled={loading}
+                    title={filenameOf(src)}
+                    className={`
+                      relative rounded-2xl overflow-hidden bg-white
+                      border transition-all duration-200
+                      ${
+                        isSelected
+                          ? "border-[#F28920] ring-2 ring-[#F28920]/25 shadow-sm scale-[1.02]"
+                          : "border-gray-200 hover:border-[#F28920]/50 hover:shadow-md hover:-translate-y-0.5"
+                      }
+                      ${loading ? "opacity-60 cursor-not-allowed" : "cursor-pointer"}
+                    `}
+                  >
+                    <img
+                      src={imgSrc}
+                      alt="preset avatar"
+                      className="w-full aspect-square object-cover"
+                      draggable={false}
+                      loading="lazy"
+                      onError={(e) => {
+                        e.currentTarget.src = `${BACKEND_ORIGIN}/profiles/blank.png`;
+                      }}
+                    />
+
+                    <div className="absolute inset-0 bg-black/0 hover:bg-black/3 transition-colors" />
+
+                    {isSelected && (
+                      <div className="absolute top-2 right-2 bg-white rounded-full p-1.5 shadow-md border border-[#F28920]/15">
+                        <IconCheck size={13} className="text-[#F28920]" />
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Helper / Actions */}
+          <div className="mt-5 flex items-center justify-between gap-3 flex-wrap">
+            <p className="text-xs text-gray-500">
+              Your selected avatar will update instantly.
+            </p>
+
             <button
               type="button"
-              onClick={() => setActiveGroup("all")}
+              onClick={onUploadClick}
               disabled={loading}
-              className={`
-                px-3 py-1.5 rounded-full text-sm border transition
-                ${
-                  activeGroup === "all"
-                    ? "bg-[#F28920]/10 border-[#F28920]/30 text-[#F28920]"
-                    : "bg-white border-gray-200 text-gray-600 hover:bg-gray-50"
-                }
-              `}
+              className="
+                inline-flex items-center gap-2 px-4 py-2.5 rounded-xl
+                bg-white border border-gray-200 shadow-sm
+                hover:bg-gray-50 hover:shadow-md transition
+                text-sm font-medium text-gray-700
+                disabled:opacity-60 disabled:cursor-not-allowed
+              "
             >
-              All
+              <IconUpload size={16} />
+              Upload photo
             </button>
-
-            {groupsForTabs.map((g) => (
-              <button
-                key={g}
-                type="button"
-                onClick={() => setActiveGroup(g)}
-                disabled={loading}
-                className={`
-                  px-3 py-1.5 rounded-full text-sm border transition
-                  ${
-                    activeGroup === g
-                      ? "bg-[#F28920]/10 border-[#F28920]/30 text-[#F28920]"
-                      : "bg-white border-gray-200 text-gray-600 hover:bg-gray-50"
-                  }
-                `}
-              >
-                {GROUP_LABEL[g] || g}
-              </button>
-            ))}
           </div>
         </div>
 
-        {/* Body */}
-        <div className="px-6 py-5 space-y-5">
-          {(activeGroup === "all" ? GROUP_ORDER : [activeGroup])
-            .filter((g) => grouped[g]?.length)
-            .map((g) => (
-              <section key={g} className="space-y-3">
-                {/* Section header */}
-                <div className="flex items-center justify-between">
-                  <p className="text-sm font-semibold text-gray-900">
-                    {GROUP_LABEL[g] || g}
-                  </p>
-                  <span className="text-xs text-gray-500">
-                    {grouped[g].length} options
-                  </span>
-                </div>
-
-                {/* Grid: each group is its own block (so rows make sense) */}
-                <div className="grid grid-cols-5 sm:grid-cols-5 gap-3">
-                  {grouped[g].map(renderAvatarButton)}
-                </div>
-              </section>
-            ))}
-
-          <div className="pt-2 text-xs text-gray-500">
-            Tip: Your selected avatar updates instantly. Uploading a photo will replace it.
-          </div>
-        </div>
-
-        {/* Footer */}
-        <div className="px-6 py-4 border-t border-gray-200 flex items-center justify-end gap-3">
+        {/* Bottom Bar */}
+        <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-end">
           <button
             onClick={onClose}
-            className="px-5 py-2.5 rounded-lg bg-gray-100 hover:bg-gray-200 transition font-medium text-gray-700"
+            className="
+              px-5 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200
+              transition font-medium text-gray-700
+              disabled:opacity-60 disabled:cursor-not-allowed
+            "
             disabled={loading}
           >
             Close

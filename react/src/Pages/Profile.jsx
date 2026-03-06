@@ -1,16 +1,13 @@
 // src/Pages/Profile.jsx
 import React, { useState, useRef, useEffect, useContext } from "react";
 import Navbar from "../Components/Navbar";
-import {
-  IconEdit,
-  IconCamera,
-  IconLock,
-  IconX,
-  IconCheck,
-} from "@tabler/icons-react";
+import { IconEdit, IconCamera, IconLock } from "@tabler/icons-react";
 import api from "../api/axios";
 import { AuthContext } from "../context/AuthContext";
 import Toast from "../Components/Toast";
+
+// ✅ Use your real modal file (this is the one you should edit for UI changes)
+import ProfilePickerModal from "../Modals/ProfilePickerModal";
 
 // 🔧 IMPORTANT:
 // Your React runs on :5173, but your images are served by Laravel on :8000.
@@ -21,25 +18,6 @@ const BACKEND_ORIGIN = "http://127.0.0.1:8000";
 // If they are inside Laravel public folder, change them to `${BACKEND_ORIGIN}/just_profile.jpg` etc.
 const defaultAvatar = "/just_profile.jpg";
 const coverImage = "/main_cover.jpg";
-
-// ✅ Put your preset avatars here (these exist in Laravel: public/profiles/*)
-const PRESET_AVATARS = [
-  "/profiles/foxp1.png",
-  "/profiles/foxp2.png",
-  "/profiles/foxp3.png",
-  "/profiles/foxp4.png",
-  "/profiles/foxp5.png",
-  "/profiles/panda1.png",
-  "/profiles/panda2.png",
-  "/profiles/panda3.png",
-  "/profiles/panda4.png",
-  "/profiles/panda5.png",
-  "/profiles/pig1.png",
-  "/profiles/pig2.png",
-  "/profiles/pig3.png",
-  "/profiles/pig4.png",
-  "/profiles/pig5.png",
-];
 
 const buildFullName = ({ first_name, middle_name, last_name, suffix }) => {
   const fn = (first_name || "").trim();
@@ -97,154 +75,6 @@ const normalizeImageUrl = (raw) => {
   return cleaned;
 };
 
-// Compare by pathname so selected works for absolute vs relative
-const toPathname = (src) => {
-  if (!src || typeof src !== "string") return "";
-  if (src.startsWith("http://") || src.startsWith("https://")) {
-    try {
-      return new URL(src).pathname;
-    } catch {
-      return src;
-    }
-  }
-  return src.startsWith("/") ? src : `/${src}`;
-};
-
-// ✅ SHAREit-like picker modal (kept inside this file)
-function AvatarPickerModal({
-  isOpen,
-  onClose,
-  onPick,
-  selected,
-  onUploadClick,
-  loading,
-}) {
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const onKeyDown = (e) => {
-      if (e.key === "Escape") onClose?.();
-    };
-
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
-
-  const stop = (e) => e.stopPropagation();
-  const selectedPath = toPathname(selected);
-
-  return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-80 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-3"
-    >
-      <div
-        onClick={stop}
-        className="
-          w-full sm:max-w-2xl bg-white rounded-2xl shadow-2xl border border-white/30
-          animate-in fade-in zoom-in-95 duration-200 overflow-hidden
-        "
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200">
-          <div>
-            <h3 className="text-lg font-semibold text-gray-900">
-              Choose a profile
-            </h3>
-            <p className="text-sm text-gray-500">Select an existing avatar</p>
-          </div>
-
-          <button
-            onClick={onClose}
-            className="p-2 rounded-lg hover:bg-gray-100 transition"
-            aria-label="Close"
-            disabled={loading}
-          >
-            <IconX size={20} />
-          </button>
-        </div>
-
-        {/* Body */}
-        <div className="px-5 py-5">
-          <div className="grid grid-cols-4 sm:grid-cols-6 gap-4">
-            {PRESET_AVATARS.map((src) => {
-              const isSelected = toPathname(src) === selectedPath;
-              const imgSrc = normalizeImageUrl(src);
-
-              return (
-                <button
-                  key={src}
-                  onClick={() => onPick?.(src)} // keep sending "/profiles/xxx.png"
-                  disabled={loading}
-                  className={`
-                    relative group rounded-2xl overflow-hidden border transition-all bg-white
-                    ${
-                      isSelected
-                        ? "border-[#F28920] ring-2 ring-[#F28920]/40"
-                        : "border-gray-200 hover:border-[#F28920]/60"
-                    }
-                    ${loading ? "opacity-60 cursor-not-allowed" : "cursor-pointer"}
-                  `}
-                  title={src.split("/").pop()}
-                >
-                  <img
-                    src={imgSrc}
-                    alt="preset avatar"
-                    className="w-full aspect-square object-cover"
-                    draggable={false}
-                    onError={(e) => {
-                      e.currentTarget.src = normalizeImageUrl("/profiles/blank.png");
-                    }}
-                  />
-
-                  <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors" />
-
-                  {isSelected && (
-                    <div className="absolute top-2 right-2 bg-white/90 rounded-full p-1 shadow">
-                      <IconCheck size={16} className="text-[#F28920]" />
-                    </div>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="mt-6 flex items-center justify-between gap-3 flex-wrap">
-            <p className="text-xs text-gray-500">
-              You can also upload a custom photo if you want.
-            </p>
-
-            <button
-              type="button"
-              onClick={onUploadClick}
-              disabled={loading}
-              className="
-                px-4 py-2 rounded-lg bg-white border border-gray-200 shadow-sm
-                hover:bg-gray-50 transition text-sm font-medium text-gray-700
-              "
-            >
-              Upload photo
-            </button>
-          </div>
-        </div>
-
-        {/* Footer */}
-        <div className="px-5 py-4 border-t border-gray-200 flex items-center justify-end gap-3">
-          <button
-            onClick={onClose}
-            className="px-5 py-2.5 rounded-lg bg-gray-100 hover:bg-gray-200 transition font-medium text-gray-700"
-            disabled={loading}
-          >
-            Close
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function Profile() {
   const { user, updateUser, isAdmin } = useContext(AuthContext);
 
@@ -267,7 +97,6 @@ function Profile() {
     middle_name: "",
     last_name: "",
     suffix: "",
-
     email: "unknown@example.com",
     position: "",
     unit: "",
@@ -283,7 +112,6 @@ function Profile() {
   useEffect(() => {
     if (!user) return;
 
-    // ✅ Normalize so it always loads from the correct backend port
     const currentAvatarRaw = user.profile_photo_url || "";
     const currentAvatar = currentAvatarRaw
       ? normalizeImageUrl(currentAvatarRaw)
@@ -297,7 +125,6 @@ function Profile() {
       middle_name: user.middle_name || "",
       last_name: user.last_name || "",
       suffix: user.suffix || "",
-
       email: user.email || "unknown@example.com",
       position: user.position || "",
       unit: user.unit || "",
@@ -333,13 +160,9 @@ function Profile() {
       const rawUrl = res.data.profile_photo_url;
       const fixedUrl = normalizeImageUrl(rawUrl);
 
-      // ✅ show correct image
       setAvatarImage(fixedUrl);
-
-      // keep original in selection (for comparison/pathname)
       setSelectedPreset(rawUrl);
 
-      // ✅ update auth context with RAW url (backend truth)
       updateUser({ profile_photo_url: rawUrl });
 
       showToast("success", "Profile photo updated successfully!");
@@ -372,11 +195,10 @@ function Profile() {
     if (!uploading) document.getElementById("avatar-upload")?.click();
   };
 
-  // ✅ pick preset avatar and save to backend
+  // pick preset avatar and save to backend
   const pickPresetAvatar = async (src) => {
     if (!src) return;
 
-    // show instantly
     setSelectedPreset(src);
     setAvatarImage(normalizeImageUrl(src));
     setUploading(true);
@@ -386,9 +208,8 @@ function Profile() {
       const res = await api.post("/profile/avatar", { avatar: src });
 
       const rawUrl = res.data.profile_photo_url;
-      const fixedUrl = normalizeImageUrl(rawUrl);
 
-      setAvatarImage(fixedUrl);
+      setAvatarImage(normalizeImageUrl(rawUrl));
       setSelectedPreset(rawUrl);
       updateUser({ profile_photo_url: rawUrl });
 
@@ -474,7 +295,6 @@ function Profile() {
         middle_name: savedUser.middle_name || "",
         last_name: savedUser.last_name || "",
         suffix: savedUser.suffix || "",
-
         email: savedUser.email || "unknown@example.com",
         position: savedUser.position || "",
         unit: savedUser.unit || "",
@@ -565,7 +385,6 @@ function Profile() {
             alt="Cover"
             className="w-full h-64 md:h-80 object-cover"
             onError={(e) => {
-              // If your cover is not on backend, remove this onError
               e.currentTarget.src = coverImage;
             }}
           />
@@ -780,7 +599,7 @@ function Profile() {
                   </div>
                 </div>
 
-                {/* Position/Designation */}
+                {/* Position */}
                 <div className={!isAdmin ? "cursor-not-allowed" : ""}>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
                     Position/Designation
@@ -868,8 +687,8 @@ function Profile() {
         </div>
       </div>
 
-      {/* ✅ Avatar Picker Modal */}
-      <AvatarPickerModal
+      {/* ✅ Avatar Picker Modal (EXTERNAL FILE) */}
+      <ProfilePickerModal
         isOpen={isAvatarPickerOpen}
         onClose={() => !uploading && setIsAvatarPickerOpen(false)}
         onPick={pickPresetAvatar}

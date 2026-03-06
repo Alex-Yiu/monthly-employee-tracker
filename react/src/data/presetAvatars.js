@@ -1,19 +1,19 @@
-const BACKEND_ORIGIN = "http://127.0.0.1:8000";
+export const PRESET_AVATARS = [
+  "/profiles/foxp1.png",
+  "/profiles/foxp2.png",
+  "/profiles/foxp3.png",
+  "/profiles/foxp4.png",
+  "/profiles/foxp5.png",
 
-const PRESET_AVATARS = [
-  `${BACKEND_ORIGIN}/profiles/foxp1.png`,
-  `${BACKEND_ORIGIN}/profiles/foxp2.png`,
-  `${BACKEND_ORIGIN}/profiles/foxp3.png`,
-  `${BACKEND_ORIGIN}/profiles/foxp4.png`,
-  `${BACKEND_ORIGIN}/profiles/foxp5.png`,
-  `${BACKEND_ORIGIN}/profiles/panda1.png`,
-  `${BACKEND_ORIGIN}/profiles/panda2.png`,
-  `${BACKEND_ORIGIN}/profiles/panda3.png`,
-  `${BACKEND_ORIGIN}/profiles/panda4.png`,
-  `${BACKEND_ORIGIN}/profiles/panda5.png`,
-  `${BACKEND_ORIGIN}/profiles/pig1.png`,
-  `${BACKEND_ORIGIN}/profiles/pig2.png`,
-  `${BACKEND_ORIGIN}/profiles/pig3.png`,
-  `${BACKEND_ORIGIN}/profiles/pig4.png`,
-  `${BACKEND_ORIGIN}/profiles/pig5.png`,
+  "/profiles/panda1.png",
+  "/profiles/panda2.png",
+  "/profiles/panda3.png",
+  "/profiles/panda4.png",
+  "/profiles/panda5.png",
+
+  "/profiles/pig1.png",
+  "/profiles/pig2.png",
+  "/profiles/pig3.png",
+  "/profiles/pig4.png",
+  "/profiles/pig5.png",
 ];
