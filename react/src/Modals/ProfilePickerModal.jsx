@@ -86,12 +86,12 @@ export default function ProfilePickerModal({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-80 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-3"
+      className="fixed inset-0 z-80 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-3 sm:p-6"
     >
       <div
         onClick={stop}
         className="
-          w-full sm:max-w-md md:max-w-lg bg-white rounded-3xl shadow-2xl
+          w-full max-w-170 bg-white rounded-3xl shadow-2xl
           border border-white/40 overflow-hidden
           animate-in fade-in zoom-in-95 duration-200
         "
@@ -99,17 +99,17 @@ export default function ProfilePickerModal({
         {/* Header */}
         <div className="flex items-start justify-between px-6 py-5 border-b border-gray-100">
           <div>
-            <h3 className="text-xl font-semibold text-gray-900 tracking-tight">
+            <h3 className="text-xl sm:text-2xl font-semibold text-gray-900 tracking-tight">
               Choose a profile
             </h3>
-            <p className="text-sm text-gray-500 mt-1">
+            <p className="text-sm sm:text-base text-gray-500 mt-1">
               Select an avatar or upload your own photo.
             </p>
           </div>
 
           <button
             onClick={onClose}
-            className="p-2 rounded-xl hover:bg-gray-100 transition"
+            className="p-2 rounded-xl hover:bg-gray-100 transition shrink-0"
             aria-label="Close"
             disabled={loading}
           >
@@ -119,8 +119,8 @@ export default function ProfilePickerModal({
 
         {/* Body */}
         <div className="px-6 py-5">
-          <div className="max-h-90 overflow-y-auto pr-1">
-            <div className="grid grid-cols-4 sm:grid-cols-5 gap-3">
+          <div className="max-h-[52vh] overflow-y-auto pr-1">
+            <div className="grid grid-cols-5 gap-3">
               {orderedAvatars.map((src) => {
                 const srcPath = toPathname(src);
                 const isSelected = srcPath === selectedPath;
@@ -168,8 +168,8 @@ export default function ProfilePickerModal({
           </div>
 
           {/* Helper / Actions */}
-          <div className="mt-5 flex items-center justify-between gap-3 flex-wrap">
-            <p className="text-xs text-gray-500">
+          <div className="mt-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <p className="text-xs sm:text-sm text-gray-500">
               Your selected avatar will update instantly.
             </p>
 
@@ -178,11 +178,12 @@ export default function ProfilePickerModal({
               onClick={onUploadClick}
               disabled={loading}
               className="
-                inline-flex items-center gap-2 px-4 py-2.5 rounded-xl
+                inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl
                 bg-white border border-gray-200 shadow-sm
                 hover:bg-gray-50 hover:shadow-md transition
                 text-sm font-medium text-gray-700
                 disabled:opacity-60 disabled:cursor-not-allowed
+                self-start sm:self-auto
               "
             >
               <IconUpload size={16} />

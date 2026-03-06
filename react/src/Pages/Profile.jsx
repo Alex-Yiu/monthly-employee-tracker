@@ -1,21 +1,13 @@
 // src/Pages/Profile.jsx
 import React, { useState, useRef, useEffect, useContext } from "react";
 import Navbar from "../Components/Navbar";
-import { IconEdit, IconCamera, IconLock } from "@tabler/icons-react";
+import { IconEdit, IconCamera, IconLock, IconX, IconCheck } from "@tabler/icons-react";
 import api from "../api/axios";
 import { AuthContext } from "../context/AuthContext";
 import Toast from "../Components/Toast";
-
-// ✅ Use your real modal file (this is the one you should edit for UI changes)
 import ProfilePickerModal from "../Modals/ProfilePickerModal";
 
-// 🔧 IMPORTANT:
-// Your React runs on :5173, but your images are served by Laravel on :8000.
-// So we force all avatar/cover/profile URLs to use the backend origin.
 const BACKEND_ORIGIN = "http://127.0.0.1:8000";
-
-// If these images are inside your React public folder, keep them as-is.
-// If they are inside Laravel public folder, change them to `${BACKEND_ORIGIN}/just_profile.jpg` etc.
 const defaultAvatar = "/just_profile.jpg";
 const coverImage = "/main_cover.jpg";
 
@@ -30,25 +22,13 @@ const buildFullName = ({ first_name, middle_name, last_name, suffix }) => {
   return [base, sx].filter(Boolean).join(" ").trim();
 };
 
-/**
- * Normalize any avatar URL to a browser-loadable URL.
- *
- * Handles:
- * - "/profiles/x.png"            -> "http://127.0.0.1:8000/profiles/x.png"
- * - "/storage/x.jpg"             -> "http://127.0.0.1:8000/storage/x.jpg"
- * - "storage/x.jpg"              -> "http://127.0.0.1:8000/storage/x.jpg"
- * - "http://localhost/storage/x" -> "http://127.0.0.1:8000/storage/x"
- * - already-correct full URL stays as-is
- */
 const normalizeImageUrl = (raw) => {
   if (!raw || typeof raw !== "string") return "";
 
-  // Already a full URL
   if (raw.startsWith("http://") || raw.startsWith("https://")) {
     try {
       const u = new URL(raw);
 
-      // If backend returns "http://localhost/storage/..." (missing :8000), fix it.
       if (
         (u.hostname === "localhost" || u.hostname === "127.0.0.1") &&
         (u.port === "" || u.port === "80") &&
@@ -59,19 +39,16 @@ const normalizeImageUrl = (raw) => {
 
       return raw;
     } catch {
-      // If URL parsing fails, fall through
+      // fall through
     }
   }
 
-  // Relative paths
   const cleaned = raw.startsWith("/") ? raw : `/${raw}`;
 
-  // If it's backend-served paths, prefix backend origin
   if (cleaned.startsWith("/profiles/") || cleaned.startsWith("/storage/")) {
     return `${BACKEND_ORIGIN}${cleaned}`;
   }
 
-  // Otherwise assume it's a React public asset like "/just_profile.jpg"
   return cleaned;
 };
 
@@ -136,12 +113,10 @@ function Profile() {
     setTempData(next);
   }, [user]);
 
-  // PHOTO UPLOAD (allowed for everyone)
   const handleFileChange = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // instant preview
     const reader = new FileReader();
     reader.onload = (ev) => setAvatarImage(ev.target.result);
     reader.readAsDataURL(file);
@@ -195,7 +170,6 @@ function Profile() {
     if (!uploading) document.getElementById("avatar-upload")?.click();
   };
 
-  // pick preset avatar and save to backend
   const pickPresetAvatar = async (src) => {
     if (!src) return;
 
@@ -237,7 +211,6 @@ function Profile() {
     }
   };
 
-  // EDIT PROFILE (admins only)
   const startEditing = () => {
     if (!isAdmin) return;
 
@@ -422,11 +395,11 @@ function Profile() {
               />
             </div>
 
-            <div className="flex flex-col items-center sm:items-start">
+            <div className="flex flex-col items-center sm:items-start text-center sm:text-left">
               <h2 className="text-3xl md:text-4xl font-bold text-[#313131]">
                 {displayName}
               </h2>
-              <p className="mt-1.5 text-lg md:text-xl text-[#8F8F8F]">
+              <p className="mt-1.5 text-lg md:text-xl text-[#8F8F8F] break-all sm:break-normal">
                 {formData.email}
               </p>
 
@@ -470,49 +443,74 @@ function Profile() {
             <div
               ref={personalSectionRef}
               className={`
-                bg-white rounded-xl border border-gray-200 shadow-sm p-8 md:p-10 scroll-mt-24
+                bg-white rounded-2xl border border-gray-200 shadow-sm
+                p-6 md:p-10 scroll-mt-24
                 ${!isAdmin ? "select-none" : ""}
               `}
             >
-              <div className="flex justify-between items-center mb-8">
-                <h2 className="text-2xl font-bold text-gray-900">
-                  Personal Information
-                </h2>
+              <div className="flex flex-col gap-4 mb-8">
+                <div className="flex items-start justify-between gap-4">
+                  <h2 className="text-2xl font-bold text-gray-900">
+                    Personal Information
+                  </h2>
 
-                {!isEditing ? (
-                  isAdmin ? (
+                  {!isEditing && isAdmin && (
                     <button
                       onClick={startEditing}
-                      className="flex items-center gap-2 px-5 py-2.5 bg-[#F28920] text-white rounded-lg hover:bg-[#d97b1c] transition font-medium"
+                      className="
+                        inline-flex items-center justify-center gap-2
+                        h-10 w-10 md:h-auto md:w-auto
+                        md:px-5 md:py-2.5
+                        shrink-0 rounded-xl
+                        bg-[#F28920] text-white
+                        hover:bg-[#d97b1c] active:scale-95
+                        transition shadow-sm
+                      "
+                      title="Edit profile"
+                      aria-label="Edit profile"
                     >
                       <IconEdit size={18} />
-                      Edit Profile
+                      <span className="hidden md:inline">Edit Profile</span>
                     </button>
-                  ) : (
-                    <div />
-                  )
-                ) : (
-                  <div className="flex gap-3">
+                  )}
+                </div>
+
+                {isEditing && (
+                  <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto sm:self-end">
                     <button
                       onClick={cancelEditing}
-                      className="px-6 py-2.5 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition font-medium"
+                      className="
+                        inline-flex items-center justify-center gap-2
+                        w-full sm:w-auto px-5 py-3
+                        bg-gray-100 text-gray-700 rounded-xl
+                        hover:bg-gray-200 transition font-medium
+                        disabled:opacity-60
+                      "
                       disabled={uploading}
                     >
+                      <IconX size={18} />
                       Cancel
                     </button>
+
                     <button
                       onClick={saveEditing}
-                      className="px-6 py-2.5 bg-[#F28920] text-white rounded-lg hover:bg-[#d97b1c] transition font-medium"
+                      className="
+                        inline-flex items-center justify-center gap-2
+                        w-full sm:w-auto px-5 py-3
+                        bg-[#F28920] text-white rounded-xl
+                        hover:bg-[#d97b1c] transition font-medium shadow-sm
+                        disabled:opacity-60
+                      "
                       disabled={uploading}
                     >
+                      <IconCheck size={18} />
                       {uploading ? "Saving..." : "Save Changes"}
                     </button>
                   </div>
                 )}
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                {/* First Name */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
                 <div className={!isAdmin ? "cursor-not-allowed" : ""}>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
                     First Name <span className="text-red-500">*</span>
@@ -524,7 +522,7 @@ function Profile() {
                       name="first_name"
                       value={tempData.first_name}
                       onChange={handleChange}
-                      className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920] bg-white"
+                      className="w-full p-3 border border-gray-300 rounded-xl focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920] bg-white"
                       disabled={uploading}
                     />
                   ) : (
@@ -532,7 +530,6 @@ function Profile() {
                   )}
                 </div>
 
-                {/* Middle Name */}
                 <div className={!isAdmin ? "cursor-not-allowed" : ""}>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
                     Middle Name
@@ -543,7 +540,7 @@ function Profile() {
                       name="middle_name"
                       value={tempData.middle_name}
                       onChange={handleChange}
-                      className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920]"
+                      className="w-full p-3 border border-gray-300 rounded-xl focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920]"
                       disabled={uploading}
                     />
                   ) : (
@@ -551,7 +548,6 @@ function Profile() {
                   )}
                 </div>
 
-                {/* Last Name */}
                 <div className={!isAdmin ? "cursor-not-allowed" : ""}>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
                     Last Name <span className="text-red-500">*</span>
@@ -562,7 +558,7 @@ function Profile() {
                       name="last_name"
                       value={tempData.last_name}
                       onChange={handleChange}
-                      className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920]"
+                      className="w-full p-3 border border-gray-300 rounded-xl focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920]"
                       disabled={uploading}
                     />
                   ) : (
@@ -570,7 +566,6 @@ function Profile() {
                   )}
                 </div>
 
-                {/* Suffix */}
                 <div className={!isAdmin ? "cursor-not-allowed" : ""}>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
                     Suffix
@@ -581,7 +576,7 @@ function Profile() {
                       name="suffix"
                       value={tempData.suffix}
                       onChange={handleChange}
-                      className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920]"
+                      className="w-full p-3 border border-gray-300 rounded-xl focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920]"
                       disabled={uploading}
                     />
                   ) : (
@@ -589,17 +584,15 @@ function Profile() {
                   )}
                 </div>
 
-                {/* Email */}
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
                     Email
                   </label>
-                  <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg text-gray-900">
+                  <div className="p-3 bg-gray-50 border border-gray-200 rounded-xl text-gray-900">
                     {formData.email}
                   </div>
                 </div>
 
-                {/* Position */}
                 <div className={!isAdmin ? "cursor-not-allowed" : ""}>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
                     Position/Designation
@@ -610,7 +603,7 @@ function Profile() {
                       name="position"
                       value={tempData.position}
                       onChange={handleChange}
-                      className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920]"
+                      className="w-full p-3 border border-gray-300 rounded-xl focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920]"
                       disabled={uploading}
                     />
                   ) : (
@@ -618,7 +611,6 @@ function Profile() {
                   )}
                 </div>
 
-                {/* Unit */}
                 <div className={!isAdmin ? "cursor-not-allowed" : ""}>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
                     Unit
@@ -629,7 +621,7 @@ function Profile() {
                       name="unit"
                       value={tempData.unit}
                       onChange={handleChange}
-                      className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920]"
+                      className="w-full p-3 border border-gray-300 rounded-xl focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920]"
                       disabled={uploading}
                     />
                   ) : (
@@ -637,7 +629,6 @@ function Profile() {
                   )}
                 </div>
 
-                {/* Section Head */}
                 <div className={!isAdmin ? "cursor-not-allowed" : ""}>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
                     Section Head
@@ -648,7 +639,7 @@ function Profile() {
                       name="section_head"
                       value={tempData.section_head}
                       onChange={handleChange}
-                      className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920]"
+                      className="w-full p-3 border border-gray-300 rounded-xl focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920]"
                       disabled={uploading}
                     />
                   ) : (
@@ -656,7 +647,6 @@ function Profile() {
                   )}
                 </div>
 
-                {/* Regional Director */}
                 <div className={!isAdmin ? "cursor-not-allowed" : ""}>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
                     Regional Director
@@ -667,7 +657,7 @@ function Profile() {
                       name="regional_director"
                       value={tempData.regional_director}
                       onChange={handleChange}
-                      className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920]"
+                      className="w-full p-3 border border-gray-300 rounded-xl focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920]"
                       disabled={uploading}
                     />
                   ) : (
@@ -677,7 +667,7 @@ function Profile() {
               </div>
             </div>
           ) : (
-            <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-8 md:p-10">
+            <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-8 md:p-10">
               <h2 className="text-2xl font-bold mb-6">My CTO Requests</h2>
               <p className="text-gray-600">
                 List of filed CTO requests (table, cards, etc.)...
@@ -687,7 +677,6 @@ function Profile() {
         </div>
       </div>
 
-      {/* ✅ Avatar Picker Modal (EXTERNAL FILE) */}
       <ProfilePickerModal
         isOpen={isAvatarPickerOpen}
         onClose={() => !uploading && setIsAvatarPickerOpen(false)}

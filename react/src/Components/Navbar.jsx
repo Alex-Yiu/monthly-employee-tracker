@@ -1,7 +1,12 @@
 // src/Components/Navbar.jsx
 import React, { useState, useContext, useEffect } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
-import { IconMenu2, IconX, IconLogout } from "@tabler/icons-react";
+import {
+  IconMenu2,
+  IconX,
+  IconLogout,
+  IconChevronRight,
+} from "@tabler/icons-react";
 import { AuthContext } from "../context/AuthContext";
 import LogoutModal from "../Modals/LogoutModal";
 
@@ -303,22 +308,37 @@ export default function Navbar() {
               </nav>
 
               <div className="flex flex-col gap-5 pt-5 border-t border-gray-200">
-                <div className="flex items-center gap-3">
-                  <img
-                    src={profileImgSrc}
-                    alt="Profile"
-                    className="h-10 w-10 rounded-full object-cover border-2 border-gray-200 shadow-sm"
-                    onError={(e) => {
-                      e.currentTarget.src = "/admin_profile.png";
-                    }}
-                  />
-                  <div>
-                    <p className="text-sm font-medium text-gray-900">
-                      {displayName}
-                    </p>
-                    <p className="text-xs text-gray-500">{roleDisplay}</p>
+                <button
+                  type="button"
+                  onClick={goToProfile}
+                  className="
+                    w-full flex items-center justify-between gap-3 p-3 rounded-xl
+                    hover:bg-gray-50 active:bg-gray-100
+                    transition-colors text-left
+                    focus:outline-none focus:ring-2 focus:ring-[#F28920]/40
+                  "
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <img
+                      src={profileImgSrc}
+                      alt="Profile"
+                      className="h-10 w-10 rounded-full object-cover border-2 border-gray-200 shadow-sm shrink-0"
+                      onError={(e) => {
+                        e.currentTarget.src = "/admin_profile.png";
+                      }}
+                    />
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-gray-900 truncate">
+                        {displayName}
+                      </p>
+                      <p className="text-xs text-gray-500 truncate">
+                        {roleDisplay}
+                      </p>
+                    </div>
                   </div>
-                </div>
+
+                  <IconChevronRight size={18} className="text-gray-400 shrink-0" />
+                </button>
 
                 <button
                   onClick={openLogoutModal}
