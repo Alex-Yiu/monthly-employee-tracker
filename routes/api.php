@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\CompanyHolidayController;
 use App\Http\Controllers\Api\CompanyAlertController;
 use App\Http\Controllers\Api\PlannedForcedLeaveController;
+use App\Http\Controllers\Api\UserManagementController;
 
 // ✅ DEBUG (TEMP): confirm you are hitting the correct Laravel project
 Route::get('/ping', function () {
@@ -23,11 +24,6 @@ Route::get('/ping', function () {
 /**
  * ✅ NEW (Performance): single endpoint for calendar month data
  * Returns entries + holidays + alerts in one request for a given month.
- *
- * Frontend can call:
- *   GET /api/calendar/month-data?month=YYYY-MM
- *
- * NOTE: You must implement CalendarEntryController@monthData (or change controller/method here).
  */
 Route::get('/calendar/month-data', [CalendarEntryController::class, 'monthData']);
 
@@ -68,6 +64,12 @@ Route::middleware('auth:sanctum')->group(function () {
     // Employees
     Route::get('/employees', [EmployeeController::class, 'index']);
 
+    // ✅ User Management (admin-only handled inside controller)
+    Route::get('/users', [UserManagementController::class, 'index']);
+    Route::get('/users/{id}', [UserManagementController::class, 'show']);
+    Route::put('/users/{id}', [UserManagementController::class, 'update']);
+    Route::delete('/users/{id}', [UserManagementController::class, 'destroy']);
+
     // Calendar (mutations protected)
     Route::post('/calendar-entries', [CalendarEntryController::class, 'store']);
     Route::put('/calendar-entries/{id}', [CalendarEntryController::class, 'update']);
@@ -83,9 +85,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/activity-logs', [ActivityLogController::class, 'index']);
 
     // ✅ Profile
-    Route::post('/profile/photo', [ProfilePhotoController::class, 'update']); // upload custom photo
-    Route::post('/profile/avatar', [ProfileController::class, 'setAvatar']);  // preset avatars ✅ (fixed)
-    Route::put('/profile', [ProfileController::class, 'update']);             // admin-only profile info update
+    Route::post('/profile/photo', [ProfilePhotoController::class, 'update']);
+    Route::post('/profile/avatar', [ProfileController::class, 'setAvatar']);
+    Route::put('/profile', [ProfileController::class, 'update']);
     Route::put('/profile/recovery-info', [ProfileController::class, 'updateRecoveryInfo']);
 
     // Alerts (admin-only writes inside controller)
@@ -98,4 +100,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/planned-forced-leaves', [PlannedForcedLeaveController::class, 'store']);
     Route::put('/planned-forced-leaves/{id}', [PlannedForcedLeaveController::class, 'update']);
     Route::delete('/planned-forced-leaves/{id}', [PlannedForcedLeaveController::class, 'destroy']);
+
+    // Logout
+    Route::post('/logout', [AuthController::class, 'logout']);
 });

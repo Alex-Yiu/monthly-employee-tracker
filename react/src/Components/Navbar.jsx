@@ -1,4 +1,3 @@
-// src/Components/Navbar.jsx
 import React, { useState, useContext, useEffect } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import {
@@ -12,19 +11,13 @@ import LogoutModal from "../Modals/LogoutModal";
 
 const BACKEND_ORIGIN = "http://127.0.0.1:8000";
 
-// ✅ Normalize profile_photo_url so it works for:
-// - presets: "/profiles/foxp3.png"
-// - uploads: "http://localhost/storage/profile-photos/....jpg" (missing :8000)
-// - uploads: "/storage/profile-photos/....jpg"
 const normalizeImageUrl = (raw) => {
   if (!raw || typeof raw !== "string") return "";
 
-  // Full URL
   if (raw.startsWith("http://") || raw.startsWith("https://")) {
     try {
       const u = new URL(raw);
 
-      // Fix common bad host/port: http://localhost/storage/... (no :8000)
       if (
         (u.hostname === "localhost" || u.hostname === "127.0.0.1") &&
         (u.port === "" || u.port === "80") &&
@@ -39,19 +32,15 @@ const normalizeImageUrl = (raw) => {
     }
   }
 
-  // Relative path
   const cleaned = raw.startsWith("/") ? raw : `/${raw}`;
 
-  // If it's a backend-served path, prefix backend origin
   if (cleaned.startsWith("/storage/") || cleaned.startsWith("/profiles/")) {
     return `${BACKEND_ORIGIN}${cleaned}`;
   }
 
-  // Otherwise keep as-is (frontend public assets like /admin_profile.png)
   return cleaned;
 };
 
-// ✅ Helper to show Middle Initial (e.g., Alexander O. Otaza)
 const buildDisplayName = (user) => {
   if (!user) return "Guest";
 
@@ -62,15 +51,13 @@ const buildDisplayName = (user) => {
 
   const middleInitial = mn ? `${mn[0].toUpperCase()}.` : "";
   const base = [fn, middleInitial, ln].filter(Boolean).join(" ");
-  return [base, sx].filter(Boolean).join(" ").trim() || "Guest";
+  return [base, sx].filter(Boolean).join(" ").trim() || user.name || "Guest";
 };
 
 export default function Navbar() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
-
-  // ✅ glassy effect on scroll
   const [isScrolled, setIsScrolled] = useState(false);
 
   const navigate = useNavigate();
@@ -108,16 +95,15 @@ export default function Navbar() {
     ? user.role.charAt(0).toUpperCase() + user.role.slice(1)
     : "User";
 
-  // ✅ Use formatted name first; fallback to user.name if needed
   const displayName = buildDisplayName(user) || user?.name || "Guest";
 
   const navItems = [
     { path: "/", label: "Dashboard", adminOnly: false },
     { path: "/tracker", label: "Calendar", adminOnly: false },
     { path: "/logs", label: "Activity Logs", adminOnly: true },
+    { path: "/users", label: "Employees", adminOnly: true },
   ];
 
-  // ✅ IMPORTANT: normalize so uploaded photos (storage) show correctly in navbar
   const profileImgSrc =
     normalizeImageUrl(user?.profile_photo_url) || "/admin_profile.png";
 
