@@ -16,9 +16,8 @@ export default function CalendarCell({
   onClick,
   onDelete,
   onEdit,
-
-  // ✅ NEW: parent provides this so we don't new Date() in every cell render
   todayKey,
+  mobile = false,
 }) {
   const dayNumber = format(date, "d");
   const dateKey = format(date, "yyyy-MM-dd");
@@ -30,23 +29,17 @@ export default function CalendarCell({
   const hasHolidays = holidays.length > 0;
   const hasAlerts = alerts.length > 0;
 
-  // ✅ planned leaves (no heavy copies)
   const plannedLeaves = useMemo(() => {
     if (!entries?.length) return [];
     return entries.filter((e) => e.status === "planned_forced_leave");
   }, [entries]);
 
-  /**
-   * ✅ Normal entries (exclude planned_forced_leave)
-   * ✅ Keep original index for edit/delete even after sort
-   */
   const sortedNormalEntries = useMemo(() => {
     if (!entries?.length) return [];
 
     const PRIORITY_STATUS = "on_duty";
-
-    // build list WITHOUT spreading/cloning each entry object
     const normals = [];
+
     for (let i = 0; i < entries.length; i++) {
       const e = entries[i];
       if (e?.status !== "planned_forced_leave") {
@@ -54,7 +47,6 @@ export default function CalendarCell({
       }
     }
 
-    // sort: on_duty first, stable inside groups
     normals.sort((a, b) => {
       const aPri = a.e.status === PRIORITY_STATUS ? 0 : 1;
       const bPri = b.e.status === PRIORITY_STATUS ? 0 : 1;
@@ -65,11 +57,37 @@ export default function CalendarCell({
     return normals;
   }, [entries]);
 
-  // used only for empty state labels
   const filteredEntries = useMemo(() => {
     if (filterStatus === "all") return sortedNormalEntries;
     return sortedNormalEntries.filter((x) => x.e.status === filterStatus);
   }, [sortedNormalEntries, filterStatus]);
+
+  const visibleEntries = useMemo(() => {
+    if (!entries?.length) return [];
+
+    return entries.filter((e) => {
+      if (e.status === "planned_forced_leave") return false;
+      if (filterStatus === "all") return true;
+      return e.status === filterStatus;
+    });
+  }, [entries, filterStatus]);
+
+  const statusCounts = useMemo(() => {
+    const counts = {
+      on_duty: 0,
+      cto: 0,
+      on_leave: 0,
+      auto_offset: 0,
+      on_leave_not_filed: 0,
+      auto_offset_not_filed: 0,
+    };
+
+    for (const e of visibleEntries) {
+      if (counts[e.status] !== undefined) counts[e.status]++;
+    }
+
+    return counts;
+  }, [visibleEntries]);
 
   const handleCellClick = () => {
     if (typeof onClick === "function") onClick();
@@ -97,7 +115,7 @@ export default function CalendarCell({
     setShowAlerts((v) => !v);
   };
 
-  const alertType = alerts?.[0]?.type; // 'blue' | 'red'
+  const alertType = alerts?.[0]?.type;
   const alertColor = alertType === "red" ? "#E64444" : "#4196E4";
   const alertBgSoft =
     alertType === "red"
@@ -110,6 +128,95 @@ export default function CalendarCell({
     color: "#000000",
   };
 
+  if (mobile) {
+    const totalVisible = visibleEntries.length;
+    const totalPlanned = plannedLeaves.length;
+    const totalItems = totalVisible + totalPlanned;
+
+    return (
+      <button
+        type="button"
+        onClick={handleCellClick}
+        className={`
+          relative border-b border-r border-gray-100 aspect-square p-1.5 text-left
+          transition-colors active:bg-orange-50
+          ${isCurrentDay ? "bg-orange-50" : "bg-white"}
+        `}
+      >
+        <div className="flex items-start justify-between gap-1">
+          <span
+            className={`text-xs font-semibold ${
+              isCurrentDay ? "text-orange-700" : "text-gray-700"
+            }`}
+          >
+            {dayNumber}
+          </span>
+
+          {(hasAlerts || hasHolidays) && (
+            <div className="flex items-center gap-1 shrink-0">
+              {hasAlerts && (
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    alerts?.[0]?.type === "red" ? "bg-red-500" : "bg-blue-500"
+                  }`}
+                />
+              )}
+              {hasHolidays && <span className="w-1.5 h-1.5 rounded-full bg-[#F28920]" />}
+            </div>
+          )}
+        </div>
+
+        <div className="mt-2 flex flex-wrap gap-1">
+          {statusCounts.on_duty > 0 && (
+            <span
+              className="w-2 h-2 rounded-full"
+              style={{ backgroundColor: "#7F4F24" }}
+              title="On duty"
+            />
+          )}
+
+          {statusCounts.cto > 0 && (
+            <span
+              className="w-2 h-2 rounded-full"
+              style={{ backgroundColor: "#016630" }}
+              title="CTO"
+            />
+          )}
+
+          {(statusCounts.on_leave > 0 || statusCounts.on_leave_not_filed > 0) && (
+            <span
+              className="w-2 h-2 rounded-full"
+              style={{ backgroundColor: "#E64444" }}
+              title="On leave"
+            />
+          )}
+
+          {(statusCounts.auto_offset > 0 || statusCounts.auto_offset_not_filed > 0) && (
+            <span
+              className="w-2 h-2 rounded-full"
+              style={{ backgroundColor: "#4196E4" }}
+              title="Auto-offset"
+            />
+          )}
+
+          {totalPlanned > 0 && (
+            <span
+              className="w-2 h-2 rounded-full"
+              style={{ backgroundColor: "#FFA8A8" }}
+              title="Planned forced leave"
+            />
+          )}
+        </div>
+
+        {totalItems > 0 && (
+          <div className="absolute bottom-1 right-1 min-w-4.5 h-4.5 px-1 rounded-full bg-gray-900 text-white text-[10px] flex items-center justify-center font-semibold">
+            {totalItems}
+          </div>
+        )}
+      </button>
+    );
+  }
+
   return (
     <div
       onClick={handleCellClick}
@@ -120,7 +227,11 @@ export default function CalendarCell({
       `}
     >
       <div className="flex items-start justify-between gap-2">
-        <div className={`text-right text-sm font-medium ${isCurrentDay ? "text-orange-700" : "text-gray-700"}`}>
+        <div
+          className={`text-right text-sm font-medium ${
+            isCurrentDay ? "text-orange-700" : "text-gray-700"
+          }`}
+        >
           {dayNumber}
         </div>
 
@@ -142,7 +253,7 @@ export default function CalendarCell({
               title="View alert"
             >
               <IconAlertTriangle size={14} />
-              1
+              {alerts.length}
             </button>
           )}
 
@@ -192,7 +303,9 @@ export default function CalendarCell({
                 className={`px-2 py-1 rounded-md text-xs border truncate ${alertBgSoft}`}
                 title={a.remarks || (a.type === "red" ? "Red alert" : "Blue alert")}
               >
-                <span className="font-semibold mr-2">{a.type === "red" ? "Red" : "Blue"}</span>
+                <span className="font-semibold mr-2">
+                  {a.type === "red" ? "Red" : "Blue"}
+                </span>
                 {a.remarks || "—"}
               </div>
             ))}
@@ -226,7 +339,6 @@ export default function CalendarCell({
           </div>
         ) : (
           <>
-            {/* ✅ PL pills always visible */}
             {plannedLeaves.map((pl) => (
               <div
                 key={`pl-${pl.id}`}
@@ -239,7 +351,6 @@ export default function CalendarCell({
               </div>
             ))}
 
-            {/* ✅ Normal entries */}
             {sortedNormalEntries.map(({ e: entry, idx }) => {
               const isMatching = filterStatus === "all" || entry.status === filterStatus;
 
@@ -250,7 +361,11 @@ export default function CalendarCell({
                   className={`
                     relative flex items-center gap-2 px-2.5 py-1.5 rounded text-white text-sm truncate cursor-pointer
                     transition-all duration-200
-                    ${isMatching ? "opacity-100 hover:opacity-90" : "opacity-30 saturate-0 grayscale hover:opacity-50"}
+                    ${
+                      isMatching
+                        ? "opacity-100 hover:opacity-90"
+                        : "opacity-30 saturate-0 grayscale hover:opacity-50"
+                    }
                   `}
                   style={{ backgroundColor: entry.color }}
                 >

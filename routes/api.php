@@ -41,6 +41,8 @@ Route::get('/calendar-entries', [CalendarEntryController::class, 'index']);
 // Auth
 Route::post('/login', [AuthController::class, 'login']);
 Route::post('/register', [AuthController::class, 'register']);
+Route::post('/recover-account', [AuthController::class, 'verifyRecovery']);
+Route::post('/reset-recovered-password', [AuthController::class, 'resetRecoveredPassword']);
 
 // Dashboard routes - temporarily NO AUTH (add back later)
 Route::get('/dashboard/stats', [DashboardController::class, 'stats']);
@@ -84,6 +86,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/profile/photo', [ProfilePhotoController::class, 'update']); // upload custom photo
     Route::post('/profile/avatar', [ProfileController::class, 'setAvatar']);  // preset avatars ✅ (fixed)
     Route::put('/profile', [ProfileController::class, 'update']);             // admin-only profile info update
+    Route::put('/profile/recovery-info', [ProfileController::class, 'updateRecoveryInfo']);
 
     // Alerts (admin-only writes inside controller)
     Route::post('/alerts', [CompanyAlertController::class, 'store']);

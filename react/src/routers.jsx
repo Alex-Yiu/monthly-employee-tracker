@@ -4,14 +4,14 @@ import { createBrowserRouter, Navigate } from "react-router-dom";
 import Dashboard from "./Pages/dashboard";
 import Tracker from "./Pages/Tracker";
 import Logs from "./Pages/Logs";
-import Profile from "./Pages/Profile"; // ← NEW
+import Profile from "./Pages/Profile";
 import Login from "./Pages/Login";
 import SignUp from "./Pages/SignUp";
-import ForgotPass from "./Pages/forgotpass";
+import RecoverAccount from "./Pages/RecoverAccount";
+import ResetPassword from "./Pages/ResetPassword";
 import PrivateRoute from "./components/PrivateRoute";
 
 const router = createBrowserRouter([
-  /* PUBLIC ROUTES */
   {
     path: "/login",
     element: <Login />,
@@ -21,11 +21,14 @@ const router = createBrowserRouter([
     element: <SignUp />,
   },
   {
-    path: "/forgot-password",
-    element: <ForgotPass />,
+    path: "/recover-account",
+    element: <RecoverAccount />,
+  },
+  {
+    path: "/reset-password",
+    element: <ResetPassword />,
   },
 
-  /* PROTECTED ROUTES */
   {
     element: <PrivateRoute />,
     children: [
@@ -52,7 +55,6 @@ const router = createBrowserRouter([
     ],
   },
 
-  /* FALLBACK */
   {
     path: "*",
     element: <Navigate to="/login" replace />,

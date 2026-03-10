@@ -1,7 +1,14 @@
 // src/Pages/Profile.jsx
 import React, { useState, useRef, useEffect, useContext } from "react";
 import Navbar from "../Components/Navbar";
-import { IconEdit, IconCamera, IconLock, IconX, IconCheck } from "@tabler/icons-react";
+import {
+  IconEdit,
+  IconCamera,
+  IconX,
+  IconCheck,
+  IconChevronDown,
+  IconChevronUp,
+} from "@tabler/icons-react";
 import api from "../api/axios";
 import { AuthContext } from "../context/AuthContext";
 import Toast from "../Components/Toast";
@@ -53,7 +60,7 @@ const normalizeImageUrl = (raw) => {
 };
 
 function Profile() {
-  const { user, updateUser, isAdmin } = useContext(AuthContext);
+  const { user, updateUser } = useContext(AuthContext);
 
   const [activeTab, setActiveTab] = useState("personal");
   const [avatarImage, setAvatarImage] = useState(defaultAvatar);
@@ -62,7 +69,12 @@ function Profile() {
   const [selectedPreset, setSelectedPreset] = useState("");
 
   const [isEditing, setIsEditing] = useState(false);
+  const [isRecoveryOpen, setIsRecoveryOpen] = useState(false);
+  const [isRecoveryEditing, setIsRecoveryEditing] = useState(false);
+  const [isPersonalOpenMobile, setIsPersonalOpenMobile] = useState(false);
+
   const [uploading, setUploading] = useState(false);
+  const [savingRecovery, setSavingRecovery] = useState(false);
   const [error, setError] = useState(null);
 
   const [toast, setToast] = useState({ type: "", message: "" });
@@ -79,9 +91,16 @@ function Profile() {
     unit: "",
     section_head: "",
     regional_director: "",
+    has_recovery_favorite_color: false,
+    has_recovery_pet_name: false,
   });
 
   const [tempData, setTempData] = useState(formData);
+
+  const [recoveryData, setRecoveryData] = useState({
+    favorite_color_answer: "",
+    pet_name_answer: "",
+  });
 
   const personalSectionRef = useRef(null);
   const firstNameInputRef = useRef(null);
@@ -107,11 +126,27 @@ function Profile() {
       unit: user.unit || "",
       section_head: user.section_head || "",
       regional_director: user.regional_director || "",
+      has_recovery_favorite_color: !!user.has_recovery_favorite_color,
+      has_recovery_pet_name: !!user.has_recovery_pet_name,
     };
 
     setFormData(next);
     setTempData(next);
   }, [user]);
+
+  useEffect(() => {
+    const handleResize = () => {
+      if (window.innerWidth >= 768) {
+        setIsPersonalOpenMobile(true);
+      } else {
+        setIsPersonalOpenMobile(false);
+      }
+    };
+
+    handleResize();
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
 
   const handleFileChange = async (e) => {
     const file = e.target.files?.[0];
@@ -212,10 +247,9 @@ function Profile() {
   };
 
   const startEditing = () => {
-    if (!isAdmin) return;
-
     setTempData({ ...formData });
     setIsEditing(true);
+    setIsPersonalOpenMobile(true);
 
     setTimeout(() => {
       personalSectionRef.current?.scrollIntoView({
@@ -236,8 +270,6 @@ function Profile() {
   };
 
   const saveEditing = async () => {
-    if (!isAdmin) return;
-
     setUploading(true);
     setError(null);
 
@@ -273,6 +305,8 @@ function Profile() {
         unit: savedUser.unit || "",
         section_head: savedUser.section_head || "",
         regional_director: savedUser.regional_director || "",
+        has_recovery_favorite_color: !!savedUser.has_recovery_favorite_color,
+        has_recovery_pet_name: !!savedUser.has_recovery_pet_name,
       };
 
       setFormData(next);
@@ -305,39 +339,125 @@ function Profile() {
     setTempData((prev) => ({ ...prev, [name]: value }));
   };
 
+  const handleRecoveryChange = (e) => {
+    const { name, value } = e.target;
+    setRecoveryData((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const startRecoveryEditing = () => {
+    setRecoveryData({
+      favorite_color_answer: "",
+      pet_name_answer: "",
+    });
+    setIsRecoveryEditing(true);
+    setIsRecoveryOpen(true);
+  };
+
+  const cancelRecoveryEditing = () => {
+    setRecoveryData({
+      favorite_color_answer: "",
+      pet_name_answer: "",
+    });
+    setIsRecoveryEditing(false);
+  };
+
+  const saveRecoveryInfo = async () => {
+    if (
+      !recoveryData.favorite_color_answer.trim() ||
+      !recoveryData.pet_name_answer.trim()
+    ) {
+      showToast("error", "Please fill in both recovery answers.");
+      return;
+    }
+
+    setSavingRecovery(true);
+
+    try {
+      const res = await api.put("/profile/recovery-info", {
+        favorite_color_answer: recoveryData.favorite_color_answer,
+        pet_name_answer: recoveryData.pet_name_answer,
+      });
+
+      const savedUser = res.data.user;
+
+      const next = {
+        ...formData,
+        has_recovery_favorite_color: !!savedUser.has_recovery_favorite_color,
+        has_recovery_pet_name: !!savedUser.has_recovery_pet_name,
+      };
+
+      setFormData(next);
+      setIsRecoveryEditing(false);
+      setRecoveryData({
+        favorite_color_answer: "",
+        pet_name_answer: "",
+      });
+
+      updateUser({
+        has_recovery_favorite_color: !!savedUser.has_recovery_favorite_color,
+        has_recovery_pet_name: !!savedUser.has_recovery_pet_name,
+      });
+
+      showToast("success", "Recovery information updated successfully!");
+    } catch (err) {
+      const backendMsg =
+        err.response?.data?.message ||
+        (err.response?.data?.errors
+          ? Object.values(err.response.data.errors).flat().join(" ")
+          : null);
+
+      showToast("error", backendMsg || "Failed to update recovery information.");
+    } finally {
+      setSavingRecovery(false);
+    }
+  };
+
   const displayName = buildFullName(formData) || user?.name || "Unknown User";
 
-  const LockedDisplay = ({ value }) => (
-    <div className="relative group">
-      <div
-        className="
-          p-3 bg-gray-50 border border-gray-200 rounded-lg text-gray-900
-          flex items-center justify-between gap-3
-        "
-      >
-        <span className="truncate">{value || "—"}</span>
-
-        {!isAdmin && (
-          <span className="inline-flex items-center text-gray-400">
-            <IconLock size={16} />
-          </span>
-        )}
-      </div>
-
-      {!isAdmin && (
-        <div
-          className="
-            pointer-events-none absolute -top-10 left-2
-            opacity-0 group-hover:opacity-100 transition-opacity
-            bg-gray-900 text-white text-xs px-3 py-1.5 rounded-lg shadow-lg
-            whitespace-nowrap
-          "
-        >
-          Admin only
-        </div>
-      )}
+  const DisplayBox = ({ value }) => (
+    <div className="p-3 bg-gray-50 border border-gray-200 rounded-xl text-gray-900 min-h-12.5 flex items-center">
+      {value || "—"}
     </div>
   );
+
+  const RecoveryStatusDisplay = ({ value }) => (
+    <div className="p-3 bg-gray-50 border border-gray-200 rounded-xl text-gray-900 min-h-12.5 flex items-center">
+      {value}
+    </div>
+  );
+
+  const SectionHeader = ({
+    title,
+    subtitle,
+    isOpen,
+    onToggle,
+    rightContent,
+    mobileOnlyCollapse = false,
+  }) => (
+    <div className="flex items-start justify-between gap-4">
+      <button
+        type="button"
+        onClick={onToggle}
+        className={`flex-1 text-left rounded-xl transition ${mobileOnlyCollapse ? "md:cursor-default" : ""}`}
+      >
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 className="text-2xl font-bold text-gray-900">{title}</h2>
+            {subtitle && <p className="text-sm text-gray-500 mt-1">{subtitle}</p>}
+          </div>
+
+          <span className={`${mobileOnlyCollapse ? "md:hidden" : ""} text-gray-500 shrink-0`}>
+            {isOpen ? <IconChevronUp size={24} /> : <IconChevronDown size={24} />}
+          </span>
+        </div>
+      </button>
+
+      {rightContent}
+    </div>
+  );
+
+  const isDesktop = typeof window !== "undefined" ? window.innerWidth >= 768 : false;
+  const showPersonalContent = isDesktop || isPersonalOpenMobile;
 
   return (
     <div className="min-h-screen bg-gray-50 scroll-smooth">
@@ -351,7 +471,6 @@ function Profile() {
       />
 
       <div className="relative pt-20">
-        {/* Cover */}
         <div className="relative w-full">
           <img
             src={normalizeImageUrl(coverImage)}
@@ -364,7 +483,6 @@ function Profile() {
           <div className="absolute inset-0 bg-linear-to-t from-black/60 via-black/25 to-transparent" />
         </div>
 
-        {/* Header */}
         <div className="relative -mt-20 px-6 md:px-12 max-w-6xl mx-auto">
           <div className="flex flex-col sm:flex-row items-center sm:items-end gap-6">
             <div
@@ -410,7 +528,6 @@ function Profile() {
           </div>
         </div>
 
-        {/* Tabs */}
         <div className="max-w-6xl mx-auto px-6 md:px-10 mt-12">
           <div className="hidden md:flex border-b border-gray-300">
             <button
@@ -437,233 +554,265 @@ function Profile() {
           </div>
         </div>
 
-        {/* Content */}
-        <div className="max-w-6xl mx-auto px-6 md:px-10 py-12">
+        <div className="max-w-6xl mx-auto px-6 md:px-10 py-8 md:py-12">
           {activeTab === "personal" ? (
-            <div
-              ref={personalSectionRef}
-              className={`
-                bg-white rounded-2xl border border-gray-200 shadow-sm
-                p-6 md:p-10 scroll-mt-24
-                ${!isAdmin ? "select-none" : ""}
-              `}
-            >
-              <div className="flex flex-col gap-4 mb-8">
-                <div className="flex items-start justify-between gap-4">
-                  <h2 className="text-2xl font-bold text-gray-900">
-                    Personal Information
-                  </h2>
+            <div className="space-y-5 md:space-y-6">
+              <div
+                ref={personalSectionRef}
+                className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden scroll-mt-24"
+              >
+                <div className="px-6 md:px-10 py-5 md:py-6">
+                  <SectionHeader
+                    title="Personal Information"
+                    subtitle="Tap to view your full profile details"
+                    isOpen={showPersonalContent}
+                    onToggle={() => {
+                      if (window.innerWidth < 768) {
+                        setIsPersonalOpenMobile((prev) => !prev);
+                      }
+                    }}
+                    mobileOnlyCollapse
+                    rightContent={
+                      !isEditing && (
+                        <button
+                          onClick={startEditing}
+                          className="
+                            inline-flex items-center justify-center gap-2
+                            h-10 w-10 md:h-auto md:w-auto
+                            md:px-5 md:py-2.5
+                            shrink-0 rounded-xl
+                            bg-[#F28920] text-white
+                            hover:bg-[#d97b1c] active:scale-95
+                            transition shadow-sm
+                          "
+                          title="Edit profile"
+                          aria-label="Edit profile"
+                        >
+                          <IconEdit size={18} />
+                          <span className="hidden md:inline">Edit Profile</span>
+                        </button>
+                      )
+                    }
+                  />
 
-                  {!isEditing && isAdmin && (
-                    <button
-                      onClick={startEditing}
-                      className="
-                        inline-flex items-center justify-center gap-2
-                        h-10 w-10 md:h-auto md:w-auto
-                        md:px-5 md:py-2.5
-                        shrink-0 rounded-xl
-                        bg-[#F28920] text-white
-                        hover:bg-[#d97b1c] active:scale-95
-                        transition shadow-sm
-                      "
-                      title="Edit profile"
-                      aria-label="Edit profile"
-                    >
-                      <IconEdit size={18} />
-                      <span className="hidden md:inline">Edit Profile</span>
-                    </button>
+                  {showPersonalContent && (
+                    <div className="mt-6">
+                      {isEditing && (
+                        <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto sm:justify-end mb-6">
+                          <button
+                            onClick={cancelEditing}
+                            className="inline-flex items-center justify-center gap-2 w-full sm:w-auto px-5 py-3 bg-gray-100 text-gray-700 rounded-xl hover:bg-gray-200 transition font-medium disabled:opacity-60"
+                            disabled={uploading}
+                          >
+                            <IconX size={18} />
+                            Cancel
+                          </button>
+
+                          <button
+                            onClick={saveEditing}
+                            className="inline-flex items-center justify-center gap-2 w-full sm:w-auto px-5 py-3 bg-[#F28920] text-white rounded-xl hover:bg-[#d97b1c] transition font-medium shadow-sm disabled:opacity-60"
+                            disabled={uploading}
+                          >
+                            <IconCheck size={18} />
+                            {uploading ? "Saving..." : "Save Changes"}
+                          </button>
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
+                        {[
+                          ["first_name", "First Name *"],
+                          ["middle_name", "Middle Name"],
+                          ["last_name", "Last Name *"],
+                          ["suffix", "Suffix"],
+                          ["position", "Position/Designation"],
+                          ["unit", "Unit"],
+                          ["section_head", "Section Head"],
+                          ["regional_director", "Regional Director"],
+                        ].map(([name, label]) => (
+                          <div key={name}>
+                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                              {label}
+                            </label>
+                            {isEditing ? (
+                              <input
+                                ref={name === "first_name" ? firstNameInputRef : null}
+                                type="text"
+                                name={name}
+                                value={tempData[name]}
+                                onChange={handleChange}
+                                className="w-full p-3 border border-gray-300 rounded-xl focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920] bg-white"
+                                disabled={uploading}
+                              />
+                            ) : (
+                              <DisplayBox value={formData[name]} />
+                            )}
+                          </div>
+                        ))}
+
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-2">
+                            Email
+                          </label>
+                          <DisplayBox value={formData.email} />
+                        </div>
+                      </div>
+                    </div>
                   )}
                 </div>
-
-                {isEditing && (
-                  <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto sm:self-end">
-                    <button
-                      onClick={cancelEditing}
-                      className="
-                        inline-flex items-center justify-center gap-2
-                        w-full sm:w-auto px-5 py-3
-                        bg-gray-100 text-gray-700 rounded-xl
-                        hover:bg-gray-200 transition font-medium
-                        disabled:opacity-60
-                      "
-                      disabled={uploading}
-                    >
-                      <IconX size={18} />
-                      Cancel
-                    </button>
-
-                    <button
-                      onClick={saveEditing}
-                      className="
-                        inline-flex items-center justify-center gap-2
-                        w-full sm:w-auto px-5 py-3
-                        bg-[#F28920] text-white rounded-xl
-                        hover:bg-[#d97b1c] transition font-medium shadow-sm
-                        disabled:opacity-60
-                      "
-                      disabled={uploading}
-                    >
-                      <IconCheck size={18} />
-                      {uploading ? "Saving..." : "Save Changes"}
-                    </button>
-                  </div>
-                )}
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
-                <div className={!isAdmin ? "cursor-not-allowed" : ""}>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    First Name <span className="text-red-500">*</span>
-                  </label>
-                  {isAdmin && isEditing ? (
-                    <input
-                      ref={firstNameInputRef}
-                      type="text"
-                      name="first_name"
-                      value={tempData.first_name}
-                      onChange={handleChange}
-                      className="w-full p-3 border border-gray-300 rounded-xl focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920] bg-white"
-                      disabled={uploading}
-                    />
-                  ) : (
-                    <LockedDisplay value={formData.first_name} />
-                  )}
-                </div>
-
-                <div className={!isAdmin ? "cursor-not-allowed" : ""}>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Middle Name
-                  </label>
-                  {isAdmin && isEditing ? (
-                    <input
-                      type="text"
-                      name="middle_name"
-                      value={tempData.middle_name}
-                      onChange={handleChange}
-                      className="w-full p-3 border border-gray-300 rounded-xl focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920]"
-                      disabled={uploading}
-                    />
-                  ) : (
-                    <LockedDisplay value={formData.middle_name} />
-                  )}
-                </div>
-
-                <div className={!isAdmin ? "cursor-not-allowed" : ""}>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Last Name <span className="text-red-500">*</span>
-                  </label>
-                  {isAdmin && isEditing ? (
-                    <input
-                      type="text"
-                      name="last_name"
-                      value={tempData.last_name}
-                      onChange={handleChange}
-                      className="w-full p-3 border border-gray-300 rounded-xl focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920]"
-                      disabled={uploading}
-                    />
-                  ) : (
-                    <LockedDisplay value={formData.last_name} />
-                  )}
-                </div>
-
-                <div className={!isAdmin ? "cursor-not-allowed" : ""}>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Suffix
-                  </label>
-                  {isAdmin && isEditing ? (
-                    <input
-                      type="text"
-                      name="suffix"
-                      value={tempData.suffix}
-                      onChange={handleChange}
-                      className="w-full p-3 border border-gray-300 rounded-xl focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920]"
-                      disabled={uploading}
-                    />
-                  ) : (
-                    <LockedDisplay value={formData.suffix} />
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Email
-                  </label>
-                  <div className="p-3 bg-gray-50 border border-gray-200 rounded-xl text-gray-900">
-                    {formData.email}
+              <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setIsRecoveryOpen((prev) => !prev)}
+                  className="
+                    w-full flex items-center justify-between gap-4
+                    px-6 md:px-10 py-5 md:py-6 text-left
+                    hover:bg-gray-50 transition-colors
+                  "
+                >
+                  <div>
+                    <h2 className="text-2xl font-bold text-gray-900">
+                      Recovery Information
+                    </h2>
+                    <p className="text-sm text-gray-500 mt-1">
+                      Tap to view account recovery setup status
+                    </p>
                   </div>
-                </div>
 
-                <div className={!isAdmin ? "cursor-not-allowed" : ""}>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Position/Designation
-                  </label>
-                  {isAdmin && isEditing ? (
-                    <input
-                      type="text"
-                      name="position"
-                      value={tempData.position}
-                      onChange={handleChange}
-                      className="w-full p-3 border border-gray-300 rounded-xl focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920]"
-                      disabled={uploading}
-                    />
-                  ) : (
-                    <LockedDisplay value={formData.position} />
-                  )}
-                </div>
+                  <span className="text-gray-500 shrink-0">
+                    {isRecoveryOpen ? (
+                      <IconChevronUp size={24} />
+                    ) : (
+                      <IconChevronDown size={24} />
+                    )}
+                  </span>
+                </button>
 
-                <div className={!isAdmin ? "cursor-not-allowed" : ""}>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Unit
-                  </label>
-                  {isAdmin && isEditing ? (
-                    <input
-                      type="text"
-                      name="unit"
-                      value={tempData.unit}
-                      onChange={handleChange}
-                      className="w-full p-3 border border-gray-300 rounded-xl focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920]"
-                      disabled={uploading}
-                    />
-                  ) : (
-                    <LockedDisplay value={formData.unit} />
-                  )}
-                </div>
+                {isRecoveryOpen && (
+                  <div className="px-6 md:px-10 pb-6 md:pb-10 border-t border-gray-100 pt-6">
+                    {!isRecoveryEditing ? (
+                      <>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
+                          <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                              Favorite color
+                            </label>
+                            <RecoveryStatusDisplay
+                              value={
+                                formData.has_recovery_favorite_color
+                                  ? "Set"
+                                  : "Needs setup"
+                              }
+                            />
+                          </div>
 
-                <div className={!isAdmin ? "cursor-not-allowed" : ""}>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Section Head
-                  </label>
-                  {isAdmin && isEditing ? (
-                    <input
-                      type="text"
-                      name="section_head"
-                      value={tempData.section_head}
-                      onChange={handleChange}
-                      className="w-full p-3 border border-gray-300 rounded-xl focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920]"
-                      disabled={uploading}
-                    />
-                  ) : (
-                    <LockedDisplay value={formData.section_head} />
-                  )}
-                </div>
+                          <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                              Pet name
+                            </label>
+                            <RecoveryStatusDisplay
+                              value={
+                                formData.has_recovery_pet_name
+                                  ? "Set"
+                                  : "Needs setup"
+                              }
+                            />
+                          </div>
+                        </div>
 
-                <div className={!isAdmin ? "cursor-not-allowed" : ""}>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Regional Director
-                  </label>
-                  {isAdmin && isEditing ? (
-                    <input
-                      type="text"
-                      name="regional_director"
-                      value={tempData.regional_director}
-                      onChange={handleChange}
-                      className="w-full p-3 border border-gray-300 rounded-xl focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920]"
-                      disabled={uploading}
-                    />
-                  ) : (
-                    <LockedDisplay value={formData.regional_director} />
-                  )}
-                </div>
+                        <div className="mt-5">
+                          <p className="text-sm text-gray-500">
+                            Recovery answers are stored securely and cannot be viewed directly.
+                          </p>
+                        </div>
+
+                        <div className="mt-6 flex justify-end">
+                          <button
+                            onClick={startRecoveryEditing}
+                            className="
+                              inline-flex items-center justify-center gap-2
+                              px-5 py-3
+                              bg-[#F28920] text-white rounded-xl
+                              hover:bg-[#d97b1c] transition font-medium shadow-sm
+                            "
+                          >
+                            <IconEdit size={18} />
+                            {formData.has_recovery_favorite_color &&
+                            formData.has_recovery_pet_name
+                              ? "Update Recovery Info"
+                              : "Set Recovery Info"}
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="space-y-6">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
+                          <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                              Favorite color
+                            </label>
+                            <input
+                              type="text"
+                              name="favorite_color_answer"
+                              value={recoveryData.favorite_color_answer}
+                              onChange={handleRecoveryChange}
+                              className="w-full p-3 border border-gray-300 rounded-xl focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920] bg-white"
+                              disabled={savingRecovery}
+                              placeholder="Enter favorite color"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                              Pet name
+                            </label>
+                            <input
+                              type="text"
+                              name="pet_name_answer"
+                              value={recoveryData.pet_name_answer}
+                              onChange={handleRecoveryChange}
+                              className="w-full p-3 border border-gray-300 rounded-xl focus:outline-none focus:border-[#F28920] focus:ring-1 focus:ring-[#F28920] bg-white"
+                              disabled={savingRecovery}
+                              placeholder="Enter pet name"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex flex-col sm:flex-row gap-3 sm:justify-end">
+                          <button
+                            onClick={cancelRecoveryEditing}
+                            className="
+                              inline-flex items-center justify-center gap-2
+                              px-5 py-3
+                              bg-gray-100 text-gray-700 rounded-xl
+                              hover:bg-gray-200 transition font-medium
+                            "
+                            disabled={savingRecovery}
+                          >
+                            <IconX size={18} />
+                            Cancel
+                          </button>
+
+                          <button
+                            onClick={saveRecoveryInfo}
+                            className="
+                              inline-flex items-center justify-center gap-2
+                              px-5 py-3
+                              bg-[#F28920] text-white rounded-xl
+                              hover:bg-[#d97b1c] transition font-medium shadow-sm
+                            "
+                            disabled={savingRecovery}
+                          >
+                            <IconCheck size={18} />
+                            {savingRecovery ? "Saving..." : "Save Recovery Info"}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           ) : (

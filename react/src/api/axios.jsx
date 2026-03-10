@@ -8,14 +8,18 @@ const api = axios.create({
   },
 });
 
-// Automatically add Bearer token if it exists in storage
 api.interceptors.request.use((config) => {
-  if (!config.url?.includes("/login")) {
+  const publicRoutes = ["/login", "/register", "/recover-account", "/reset-recovered-password"];
+
+  const isPublicRoute = publicRoutes.some((route) => config.url?.includes(route));
+
+  if (!isPublicRoute) {
     const token = localStorage.getItem("token");
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
   }
+
   return config;
 });
 

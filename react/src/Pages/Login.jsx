@@ -5,7 +5,6 @@ import { IconEye, IconEyeOff } from "@tabler/icons-react";
 import { AuthContext } from "../context/AuthContext";
 import api from "../api/axios";
 
-
 export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -15,36 +14,33 @@ export default function Login() {
   const navigate = useNavigate();
   const { login } = useContext(AuthContext);
 
- const handleLogin = async (e) => {
-  e.preventDefault();
-  setLoading(true);
-  setErrorMsg("");
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    setErrorMsg("");
 
-  try {
-    const res = await api.post("/login", {
-      email,
-      password,
-    });
+    try {
+      const res = await api.post("/login", {
+        email,
+        password,
+      });
 
-    const { user, token } = res.data;
+      const { user, token } = res.data;
 
-    localStorage.setItem("token", token);
-    localStorage.setItem("user", JSON.stringify(user));
+      localStorage.setItem("token", token);
+      localStorage.setItem("user", JSON.stringify(user));
 
-    login(user, token); // AuthContext
-    navigate("/dashboard");
-  } catch (err) {
-    setErrorMsg(
-      err.response?.data?.message || "Invalid email or password"
-    );
-  } finally {
-    setLoading(false);
-  }
-};
+      login(user, token);
+      navigate("/dashboard");
+    } catch (err) {
+      setErrorMsg(err.response?.data?.message || "Invalid email or password");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-white overflow-hidden relative">
-      {/* Full-screen loading overlay */}
       {loading && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 backdrop-blur-sm">
           <div className="flex flex-col items-center gap-4">
@@ -54,9 +50,7 @@ export default function Login() {
         </div>
       )}
 
-      {/* Left Side - White Login Form Panel */}
       <div className="md:w-1/2 flex flex-col justify-center items-center px-6 md:px-12 lg:px-16 bg-white h-screen md:h-auto relative">
-        {/* Logo + Title - positioned at TOP-LEFT */}
         <div className="absolute top-6 left-6 md:top-8 md:left-8 lg:top-10 lg:left-10 z-10">
           <div className="flex items-center gap-3 opacity-90">
             <img
@@ -68,16 +62,12 @@ export default function Login() {
               <h2 className="text-lg md:text-xl font-bold text-gray-900">
                 Employee Monthly Tracker
               </h2>
-              <p className="text-xs text-gray-600">
-                Office Of Civil Defense
-              </p>
+              <p className="text-xs text-gray-600">Office Of Civil Defense</p>
             </div>
           </div>
         </div>
 
-        {/* Main centered content */}
         <div className="w-full max-w-md mt-20 md:mt-24 lg:mt-28">
-          {/* Welcome Back */}
           <div className="text-center mb-8">
             <h1 className="text-3xl md:text-4xl font-made-outer-sans-regular text-gray-900 mb-2">
               Welcome Back
@@ -87,9 +77,7 @@ export default function Login() {
             </p>
           </div>
 
-          {/* Form - now just simulates login */}
           <form onSubmit={handleLogin} className="space-y-5">
-            {/* Email */}
             <div>
               <input
                 id="email"
@@ -104,7 +92,6 @@ export default function Login() {
               />
             </div>
 
-            {/* Password */}
             <div className="relative">
               <input
                 id="password"
@@ -126,22 +113,19 @@ export default function Login() {
               </button>
             </div>
 
-            {/* Error Message */}
             {errorMsg && (
               <p className="text-red-600 text-sm text-center font-medium">{errorMsg}</p>
-            )} 
+            )}
 
-            {/* Forgot Password */}
             <div className="flex justify-end -mt-2">
               <Link
-                to="/forgot-password"
+                to="/recover-account"
                 className="text-orange-600 hover:text-orange-800 font-medium transition-colors text-sm"
               >
-                Forgot password?
+                Recover account
               </Link>
             </div>
 
-            {/* Login Button */}
             <button
               type="submit"
               disabled={loading}
@@ -151,7 +135,6 @@ export default function Login() {
             </button>
           </form>
 
-          {/* Sign Up Link */}
           <div className="mt-6 text-center text-gray-600 text-sm">
             Don't have an account?{" "}
             <Link
@@ -164,7 +147,6 @@ export default function Login() {
         </div>
       </div>
 
-      {/* Right Panel - Orange Illustration Background */}
       <div className="hidden md:block md:w-1/2 bg-[#F28920] relative overflow-hidden">
         <img
           src="/i_dash.svg"
