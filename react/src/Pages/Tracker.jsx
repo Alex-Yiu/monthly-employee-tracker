@@ -9,6 +9,7 @@ import {
   isSameMonth,
 } from "date-fns";
 import AddEntryModal from "../Modals/AddEntryModal";
+import ViewEntryModal from "../Modals/ViewEntryModal";
 import ConfirmationModal from "../Modals/Confirmation";
 import CalendarCell from "../Components/CalendarCell";
 import { IconChevronLeft, IconChevronRight, IconFilter } from "@tabler/icons-react";
@@ -85,6 +86,10 @@ export default function Tracker() {
   const [entryToEdit, setEntryToEdit] = useState(null);
   const [editIndex, setEditIndex] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+
+  const [isViewEntryOpen, setIsViewEntryOpen] = useState(false);
+  const [selectedEntry, setSelectedEntry] = useState(null);
+  const [selectedEntryDate, setSelectedEntryDate] = useState(null);
 
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -193,6 +198,18 @@ export default function Tracker() {
     setSelectedDate(null);
     setEntryToEdit(null);
     setEditIndex(null);
+  };
+
+  const openEntryView = (entry, date) => {
+    setSelectedEntry(entry);
+    setSelectedEntryDate(date);
+    setIsViewEntryOpen(true);
+  };
+
+  const closeEntryView = () => {
+    setSelectedEntry(null);
+    setSelectedEntryDate(null);
+    setIsViewEntryOpen(false);
   };
 
   const saveEntry = async (newEntriesOrEdited, editIndexValue = null) => {
@@ -630,6 +647,9 @@ export default function Tracker() {
                       todayKey={todayKey}
                       mobile
                       onClick={() => openModal(day)}
+                      onEntryClick={
+                        isEmployee && !isAdmin ? (entry) => openEntryView(entry, day) : undefined
+                      }
                       onDelete={isAdmin ? (index) => requestDelete(dateKey, index) : undefined}
                       onEdit={isAdmin ? (entry, index) => openModal(day, entry, index) : undefined}
                     />
@@ -677,6 +697,9 @@ export default function Tracker() {
                       filterStatus={filterStatus}
                       todayKey={todayKey}
                       onClick={() => openModal(day)}
+                      onEntryClick={
+                        isEmployee && !isAdmin ? (entry) => openEntryView(entry, day) : undefined
+                      }
                       onDelete={isAdmin ? (index) => requestDelete(dateKey, index) : undefined}
                       onEdit={isAdmin ? (entry, index) => openModal(day, entry, index) : undefined}
                     />
@@ -724,6 +747,13 @@ export default function Tracker() {
             plannedOnly={isEmployee && !isAdmin}
           />
         )}
+
+        <ViewEntryModal
+          isOpen={isViewEntryOpen}
+          onClose={closeEntryView}
+          entry={selectedEntry}
+          selectedDate={selectedEntryDate}
+        />
 
         {isAdmin && (
           <ConfirmationModal

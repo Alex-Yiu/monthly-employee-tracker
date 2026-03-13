@@ -16,6 +16,7 @@ export default function CalendarCell({
   onClick,
   onDelete,
   onEdit,
+  onEntryClick,
   todayKey,
   mobile = false,
 }) {
@@ -93,9 +94,17 @@ export default function CalendarCell({
     if (typeof onClick === "function") onClick();
   };
 
-  const handleEditClick = (entry, index, ev) => {
+  const handleEntryClick = (entry, index, ev) => {
     ev.stopPropagation();
-    if (typeof onEdit === "function") onEdit(entry, index);
+
+    if (typeof onEntryClick === "function") {
+      onEntryClick(entry, index);
+      return;
+    }
+
+    if (typeof onEdit === "function") {
+      onEdit(entry, index);
+    }
   };
 
   const handleDeleteClick = (index, ev) => {
@@ -357,7 +366,7 @@ export default function CalendarCell({
               return (
                 <div
                   key={entry.id || idx}
-                  onClick={(ev) => handleEditClick(entry, idx, ev)}
+                  onClick={(ev) => handleEntryClick(entry, idx, ev)}
                   className={`
                     relative flex items-center gap-2 px-2.5 py-1.5 rounded text-white text-sm truncate cursor-pointer
                     transition-all duration-200
