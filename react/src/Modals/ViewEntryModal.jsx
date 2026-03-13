@@ -3,8 +3,6 @@ import Modal from "react-modal";
 import { format } from "date-fns";
 import api from "../api/axios";
 
-Modal.setAppElement("#root");
-
 const STATUS_LABELS = {
   on_duty: "On duty",
   cto: "CTO",
@@ -29,21 +27,23 @@ export default function ViewEntryModal({
   entry,
   selectedDate,
 }) {
-  if (!entry) return null;
+  const safeIsOpen = Boolean(isOpen && entry);
 
   const titleDate = selectedDate ? format(selectedDate, "MMM d, yyyy") : "";
-  const statusLabel = STATUS_LABELS[entry.status] || entry.status || "—";
-  const statusColor = STATUS_COLORS[entry.status] || entry.color || "#6B7280";
+  const statusLabel = entry ? STATUS_LABELS[entry.status] || entry.status || "—" : "—";
+  const statusColor = entry
+    ? STATUS_COLORS[entry.status] || entry.color || "#6B7280"
+    : "#6B7280";
 
   const isLeaveStatus =
-    entry.status === "on_leave" || entry.status === "on_leave_not_filed";
+    entry?.status === "on_leave" || entry?.status === "on_leave_not_filed";
 
   const leaveTypeDisplay =
-    entry.leave_type === "Others"
-      ? entry.leave_type_other || "Others"
-      : entry.leave_type || "—";
+    entry?.leave_type === "Others"
+      ? entry?.leave_type_other || "Others"
+      : entry?.leave_type || "—";
 
-  const hasAttachment = !!entry.attachment_path;
+  const hasAttachment = !!entry?.attachment_path;
 
   const handleDownload = async () => {
     if (!entry?.id || !entry?.attachment_path) return;
@@ -56,10 +56,7 @@ export default function ViewEntryModal({
       const url = window.URL.createObjectURL(new Blob([res.data]));
       const link = document.createElement("a");
       link.href = url;
-      link.setAttribute(
-        "download",
-        entry.original_file_name || "attachment"
-      );
+      link.setAttribute("download", entry.original_file_name || "attachment");
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -72,10 +69,11 @@ export default function ViewEntryModal({
 
   return (
     <Modal
-      isOpen={isOpen}
+      isOpen={safeIsOpen}
       onRequestClose={onClose}
       shouldCloseOnOverlayClick
       shouldCloseOnEsc
+      closeTimeoutMS={150}
       className="fixed inset-0 z-50 flex items-center justify-center outline-none p-6 sm:p-8 md:p-10"
       overlayClassName="fixed inset-0 bg-black/60 backdrop-blur-sm z-50"
     >
@@ -88,9 +86,7 @@ export default function ViewEntryModal({
           <h2 className="text-2xl font-bold text-gray-900">
             View • {titleDate}
           </h2>
-          <p className="text-sm text-gray-500 mt-1">
-            Employee entry details
-          </p>
+          <p className="text-sm text-gray-500 mt-1">Employee entry details</p>
         </div>
 
         {/* BODY */}
@@ -102,7 +98,7 @@ export default function ViewEntryModal({
                   Date
                 </label>
                 <div className="rounded-xl border border-gray-300 bg-gray-50 px-4 py-3 text-gray-900">
-                  {entry.date ? format(new Date(entry.date), "MMM d, yyyy") : "—"}
+                  {entry?.date ? format(new Date(entry.date), "MMM d, yyyy") : "—"}
                 </div>
               </div>
 
@@ -111,7 +107,7 @@ export default function ViewEntryModal({
                   Employee
                 </label>
                 <div className="rounded-xl border border-gray-300 bg-gray-50 px-4 py-3 text-gray-900">
-                  {entry.name || "—"}
+                  {entry?.name || "—"}
                 </div>
               </div>
 
@@ -134,7 +130,7 @@ export default function ViewEntryModal({
                   Remarks
                 </label>
                 <div className="rounded-xl border border-gray-300 bg-gray-50 px-4 py-3 text-gray-900 min-h-14">
-                  {entry.remarks?.trim() ? entry.remarks : "No remarks"}
+                  {entry?.remarks?.trim() ? entry.remarks : "No remarks"}
                 </div>
               </div>
 
@@ -153,7 +149,7 @@ export default function ViewEntryModal({
                 </label>
                 <div className="rounded-xl border border-gray-300 bg-gray-50 px-4 py-3 text-gray-900 break-all">
                   {hasAttachment
-                    ? entry.original_file_name || "Attachment available"
+                    ? entry?.original_file_name || "Attachment available"
                     : "No attachment"}
                 </div>
               </div>

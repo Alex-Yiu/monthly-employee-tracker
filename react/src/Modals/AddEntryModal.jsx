@@ -14,7 +14,6 @@ import api from "../api/axios";
 import Toast from "../Components/Toast";
 import { AuthContext } from "../context/AuthContext";
 
-Modal.setAppElement("#root");
 
 const STATUS_OPTIONS = [
   { label: "On duty", color: "#7F4F24" },

@@ -612,14 +612,14 @@ export default function Tracker() {
             {/* MOBILE CALENDAR */}
             <div className="md:hidden">
               <div className="grid grid-cols-7 bg-gray-50 border-b border-gray-200">
-                {["S", "M", "T", "W", "T", "F", "S"].map((day) => (
-                  <div
-                    key={day}
-                    className="py-2 text-center text-[11px] font-semibold text-gray-500"
-                  >
-                    {day}
-                  </div>
-                ))}
+                      {["S", "M", "T", "W", "T", "F", "S"].map((day, index) => (
+                <div
+                  key={`mobile-weekday-${day}-${index}`}
+                  className="py-2 text-center text-[11px] font-semibold text-gray-500"
+                >
+                  {day}
+                </div>
+              ))}
               </div>
 
               <div className="grid grid-cols-7">
@@ -662,9 +662,9 @@ export default function Tracker() {
             <div className="hidden md:block">
               <div className="grid grid-cols-7 bg-gray-50 border-b border-gray-200">
                 {["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map(
-                  (day) => (
+                  (day, index) => (
                     <div
-                      key={day}
+                      key={`desktop-weekday-${day}-${index}`}
                       className="py-5 text-center text-sm font-semibold text-gray-700 border-r border-gray-200 last:border-r-0"
                     >
                       {day}
