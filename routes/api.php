@@ -40,7 +40,7 @@ Route::post('/register', [AuthController::class, 'register']);
 Route::post('/recover-account', [AuthController::class, 'verifyRecovery']);
 Route::post('/reset-recovered-password', [AuthController::class, 'resetRecoveredPassword']);
 
-// Dashboard routes - temporarily NO AUTH (add back later)
+// Dashboard routes - temporarily NO AUTH (add back later when you're ready)
 Route::get('/dashboard/stats', [DashboardController::class, 'stats']);
 Route::get('/dashboard/on-leave-not-filed', [DashboardController::class, 'onLeaveNotFiled']);
 Route::get('/dashboard/auto-offset-not-filed', [DashboardController::class, 'autoOffsetNotFiled']);
@@ -60,6 +60,10 @@ Route::middleware('auth:sanctum')->group(function () {
             'user' => $request->user(),
         ]);
     });
+
+    // ✅ Dashboard export routes (admin-only checked in controller)
+    Route::get('/dashboard/export/excel', [DashboardController::class, 'exportExcel']);
+    Route::get('/dashboard/export/csv', [DashboardController::class, 'exportCsv']);
 
     // Employees
     Route::get('/employees', [EmployeeController::class, 'index']);

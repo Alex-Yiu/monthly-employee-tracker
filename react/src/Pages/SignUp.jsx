@@ -260,15 +260,15 @@ export default function SignUp() {
             <h1 className="text-3xl md:text-4xl font-made-outer-sans-regular text-gray-900 mb-2">
               Create your account
             </h1>
-            <p className="text-base text-gray-600">
-              Step {step} of 2
-            </p>
+            <p className="text-base text-gray-600">Step {step} of 2</p>
           </div>
 
           {step === 1 ? (
             <form onSubmit={handleNext} className="space-y-5">
               <div className="flex items-center justify-between">
-                <p className="text-sm font-semibold text-gray-800">Personal and account details</p>
+                <p className="text-sm font-semibold text-gray-800">
+                  Personal and account details
+                </p>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -509,11 +509,11 @@ export default function SignUp() {
         </div>
       </div>
 
-      <div className="md:w-1/2 bg-[#F28920] relative overflow-hidden h-screen md:h-auto">
+      <div className="hidden md:block md:w-1/2 bg-[#F28920] relative overflow-hidden">
         <img
           src="/i_dash.svg"
           alt="Dashboard Illustration"
-          className="absolute bottom-0 right-0 w-3/5 md:w-4/5 lg:w-3/4 xl:w-2/3 object-contain"
+          className="absolute bottom-0 right-0 w-4/5 lg:w-3/4 xl:w-2/3 object-contain"
         />
       </div>
     </div>

@@ -1,4 +1,3 @@
-// src/Pages/Dashboard.jsx
 import React, { useState, useEffect, useContext, useRef, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
@@ -16,7 +15,6 @@ import {
   IconBrowserCheck,
 } from "@tabler/icons-react";
 
-// ✅ NEW
 import { getDashboardFilter, setDashboardFilter } from "../utils/dashboardFilterStorage";
 
 const MONTHS = [
@@ -24,7 +22,6 @@ const MONTHS = [
   "July", "August", "September", "October", "November", "December",
 ];
 
-// ✅ UX helper: turn selected months into human-readable ranges
 function buildMonthRanges(monthNumbers) {
   const sorted = [...monthNumbers].sort((a, b) => a - b);
   if (!sorted.length) return [];
@@ -43,6 +40,7 @@ function buildMonthRanges(monthNumbers) {
       prev = cur;
     }
   }
+
   ranges.push([start, prev]);
   return ranges;
 }
@@ -80,7 +78,6 @@ function formatRangesShort(monthNumbers) {
 export default function Dashboard() {
   const today = new Date();
 
-  // ✅ NEW: load stored filter once (fallback to current month/year)
   const stored = getDashboardFilter();
   const initialYear =
     stored?.year && Number.isInteger(stored.year) ? stored.year : today.getFullYear();
@@ -114,24 +111,21 @@ export default function Dashboard() {
   const [autoOffset, setAutoOffset] = useState([]);
   const [cto, setCto] = useState([]);
   const [onDuty, setOnDuty] = useState([]);
-
-  // ✅ planned forced leaves state (now comes from /dashboard/all)
   const [plannedForcedLeaves, setPlannedForcedLeaves] = useState([]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [exporting, setExporting] = useState(null);
 
-  const { isAuthenticated } = useContext(AuthContext);
+  const { isAuthenticated, isAdmin } = useContext(AuthContext);
   const navigate = useNavigate();
 
-  // Protect page
   useEffect(() => {
     if (!isAuthenticated) {
       navigate("/login", { replace: true });
     }
   }, [isAuthenticated, navigate]);
 
-  // Close dropdowns on outside click
   useEffect(() => {
     const handleClickOutside = (event) => {
       const clickedOutsideYear =
@@ -153,7 +147,6 @@ export default function Dashboard() {
     return [...selectedMonths].sort((a, b) => a - b);
   }, [selectedMonths]);
 
-  // ✅ persist filter while logged in
   useEffect(() => {
     if (!isAuthenticated) return;
     setDashboardFilter({ year: selectedYear, months: sortedMonths });
@@ -167,7 +160,6 @@ export default function Dashboard() {
     return formatRangesShort(sortedMonths);
   }, [sortedMonths]);
 
-  // ✅ helper: apply response to state
   const applyDashboardData = (data) => {
     setStats(data.stats || {});
     setOnLeaveNotFiled(data.on_leave_not_filed || []);
@@ -177,6 +169,57 @@ export default function Dashboard() {
     setCto(data.cto || []);
     setOnDuty(data.on_duty || []);
     setPlannedForcedLeaves(data.planned_forced_leaves || []);
+  };
+
+  const handleExport = async (type) => {
+    try {
+      setExporting(type);
+
+      const monthsParam = sortedMonths.map((m) => {
+        return `${selectedYear}-${String(m).padStart(2, "0")}`;
+      });
+
+      const endpoint =
+        type === "excel"
+          ? "/dashboard/export/excel"
+          : "/dashboard/export/csv";
+
+      const response = await api.get(endpoint, {
+        params: { months: monthsParam },
+        responseType: "blob",
+      });
+
+      const contentDisposition = response.headers["content-disposition"];
+      let filename = `employee-monthly-report.${type === "excel" ? "xlsx" : "csv"}`;
+
+      if (contentDisposition) {
+        const match = contentDisposition.match(/filename="?([^"]+)"?/);
+        if (match?.[1]) {
+          filename = match[1];
+        }
+      }
+
+      const blob = new Blob([response.data], {
+        type:
+          type === "excel"
+            ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            : "text/csv;charset=utf-8;",
+      });
+
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.setAttribute("download", filename);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("Export failed:", err.response?.data || err.message);
+      alert("Failed to export report. Please try again.");
+    } finally {
+      setExporting(null);
+    }
   };
 
   useEffect(() => {
@@ -191,10 +234,8 @@ export default function Dashboard() {
         return `${selectedYear}-${String(m).padStart(2, "0")}`;
       });
 
-      // ✅ Cache key (fast refresh)
       const cacheKey = `dashboard_cache:${selectedYear}:${monthsParam.join(",")}`;
 
-      // ✅ If cached, show immediately (no long spinner)
       const cachedRaw = sessionStorage.getItem(cacheKey);
       if (cachedRaw) {
         try {
@@ -216,13 +257,9 @@ export default function Dashboard() {
 
         const data = dashboardRes.data || {};
 
-        // ✅ Save cache
         sessionStorage.setItem(cacheKey, JSON.stringify(data));
-
-        // ✅ Update UI with latest
         applyDashboardData(data);
       } catch (err) {
-        // Axios cancel / abort: ignore
         if (err?.name === "CanceledError" || err?.code === "ERR_CANCELED") return;
 
         console.error("Dashboard fetch error:", err.response?.data || err.message);
@@ -234,7 +271,6 @@ export default function Dashboard() {
 
     fetchDashboardData();
 
-    // cleanup: cancel in-flight request
     return () => controller.abort();
   }, [isAuthenticated, selectedYear, sortedMonths, navigate]);
 
@@ -267,12 +303,10 @@ export default function Dashboard() {
               <h1 className="text-2xl font-bold text-gray-900">
                 Dashboard Overview
               </h1>
-              {/* optional label if you want */}
               {/* <p className="text-sm text-gray-500">{headerLabel}</p> */}
             </div>
 
             <div className="flex items-center gap-3">
-              {/* Year Dropdown */}
               <div className="relative min-w-27.5" ref={yearRef}>
                 <button
                   type="button"
@@ -329,7 +363,6 @@ export default function Dashboard() {
                 )}
               </div>
 
-              {/* Month Dropdown */}
               <div className="relative min-w-40" ref={monthRef}>
                 <button
                   type="button"
@@ -471,10 +504,54 @@ export default function Dashboard() {
                         })}
                       </div>
 
-                      <div className="border-t border-gray-200 px-3 py-2 text-xs text-gray-600 bg-white">
-                        {sortedMonths.length === 12
-                          ? "Showing: All months"
-                          : `Showing: ${formatRangesLong(sortedMonths, selectedYear).replace(` ${selectedYear}`, "")}`}
+                      <div className="border-t border-gray-200 px-3 py-3 bg-white space-y-3">
+                        <div className="text-xs text-gray-600">
+                          {sortedMonths.length === 12
+                            ? "Showing: All months"
+                            : `Showing: ${formatRangesLong(sortedMonths, selectedYear).replace(` ${selectedYear}`, "")}`}
+                        </div>
+
+                        {isAdmin && (
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleExport("csv")}
+                              disabled={exporting !== null}
+                              className="
+                                w-full h-9 px-3
+                                inline-flex items-center justify-center
+                                text-xs font-semibold
+                                rounded-md
+                                border border-gray-200
+                                bg-white text-gray-700
+                                hover:bg-gray-100
+                                disabled:opacity-50 disabled:cursor-not-allowed
+                                transition
+                              "
+                            >
+                              {exporting === "csv" ? "Exporting..." : "Export CSV"}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleExport("excel")}
+                              disabled={exporting !== null}
+                              className="
+                                w-full h-9 px-3
+                                inline-flex items-center justify-center
+                                text-xs font-semibold
+                                rounded-md
+                                border border-[#F28920]/30
+                                bg-[#F28920]/10 text-[#F28920]
+                                hover:bg-[#F28920]/15
+                                disabled:opacity-50 disabled:cursor-not-allowed
+                                transition
+                              "
+                            >
+                              {exporting === "excel" ? "Exporting..." : "Export Excel"}
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </div>
                   </>
@@ -483,21 +560,16 @@ export default function Dashboard() {
             </div>
           </div>
 
-          {/* Stat Cards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <StatCard icon={IconDoorExit} value={stats.on_leave || "0"} label="On leave" bgHex="#FEF1F8" textHex="#E64444" />
             <StatCard icon={IconPerspectiveOff} value={stats.cto || "0"} label="Compensatory time off" bgHex="#ECFDF2" textHex="#016630" />
             <StatCard icon={IconUserOff} value={stats.auto_offset || "0"} label="Auto offset" bgHex="#E1F1FF" textHex="#4196E4" />
           </div>
 
-          {/* Table Cards */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <TableCard title="On leave (Not filed)" icon={IconUserMinus} data={onLeaveNotFiled} />
             <TableCard title="Auto-offset (Not filed)" icon={IconClockExclamation} data={autoOffsetNotFiled} />
-
-            {/* ✅ Planned forced leaves now loaded from /dashboard/all */}
             <TableCard title="Planned forced leaves" icon={IconBrowserCheck} data={plannedForcedLeaves} />
-
             <TableCard title="On leave" icon={IconDoorExit} data={onLeave} />
             <TableCard title="Auto-Offset" icon={IconUserOff} data={autoOffset} />
             <TableCard title="CTO" icon={IconPerspectiveOff} data={cto} />

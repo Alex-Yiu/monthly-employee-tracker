@@ -7,6 +7,10 @@ import {
   IconX,
   IconCheck,
   IconEdit,
+  IconMail,
+  IconBriefcase,
+  IconCalendarEvent,
+  IconShield,
 } from "@tabler/icons-react";
 import Navbar from "../Components/Navbar";
 import api from "../api/axios";
@@ -438,14 +442,14 @@ export default function Users() {
         duration={2500}
       />
 
-      <main className="mx-auto max-w-7xl px-4 pb-10 pt-24 sm:px-6 lg:px-8">
+      <main className="mx-auto max-w-7xl px-4 pb-8 pt-20 sm:px-6 sm:pb-10 sm:pt-24 lg:px-8">
         <div className="mb-5 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div className="text-sm font-medium text-slate-600">
             Filter by: <span className="capitalize text-slate-900">{roleFilter}</span>
           </div>
 
-          <div className="flex items-center gap-2 self-end">
-            <div className="relative">
+          <div className="flex w-full items-center gap-2 md:w-auto md:self-end">
+            <div className="relative flex-1 md:flex-none">
               <IconSearch
                 size={18}
                 className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
@@ -456,11 +460,11 @@ export default function Users() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search"
-                className="h-11 w-72 rounded-2xl border border-slate-200 bg-white pl-10 pr-4 text-sm text-slate-800 shadow-sm outline-none transition focus:border-[#F28920] focus:ring-2 focus:ring-[#F28920]/15"
+                className="h-11 w-full rounded-2xl border border-slate-200 bg-white pl-10 pr-4 text-sm text-slate-800 shadow-sm outline-none transition focus:border-[#F28920] focus:ring-2 focus:ring-[#F28920]/15 md:w-72"
               />
             </div>
 
-            <div className="relative" ref={filterRef}>
+            <div className="relative shrink-0" ref={filterRef}>
               <button
                 type="button"
                 onClick={() => setShowRoleFilter((prev) => !prev)}
@@ -509,114 +513,199 @@ export default function Users() {
               No users found.
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="min-w-full border-separate border-spacing-0 text-sm">
-                <thead>
-                  <tr className="bg-slate-50">
-                    <th className="px-6 py-5 text-left text-sm font-semibold text-slate-700">
-                      Name
-                    </th>
-                    <th className="px-6 py-5 text-left text-sm font-semibold text-slate-700">
-                      Email address
-                    </th>
-                    <th className="px-6 py-5 text-left text-sm font-semibold text-slate-700">
-                      Role
-                    </th>
-                    <th className="px-6 py-5 text-left text-sm font-semibold text-slate-700">
-                      Position
-                    </th>
-                    <th className="px-6 py-5 text-left text-sm font-semibold text-slate-700">
-                      Created
-                    </th>
-                    <th className="px-6 py-5 text-right text-sm font-semibold text-slate-700" />
-                  </tr>
-                </thead>
-
-               <tbody>
+            <>
+              {/* MOBILE CARDS */}
+              <div className="block md:hidden divide-y divide-slate-100">
                 {filteredUsers.map((u, index) => (
-                    <tr
+                  <div
                     key={u.id}
                     onClick={() => openUserModal(u.id)}
-                    className="group cursor-pointer transition-colors hover:bg-slate-50"
-                    >
-                    <td
-                        className={`px-6 py-5 align-middle text-slate-900 border-t border-slate-100 ${
-                        index === 0 ? "border-t-0" : ""
+                    className="group cursor-pointer px-4 py-4 transition-colors hover:bg-slate-50"
+                  >
+                    <div className="flex items-start gap-3">
+                      <div
+                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+                          avatarClasses[index % avatarClasses.length]
                         }`}
-                    >
-                        <div className="flex w-full items-center gap-3 text-left">
-                        <div
-                            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-transform duration-200 group-hover:scale-105 ${
-                            avatarClasses[index % avatarClasses.length]
+                      >
+                        {getInitials(u)}
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-slate-900">
+                              {buildFullName(u)}
+                            </p>
+                            <p className="mt-1 break-all text-xs text-slate-500">
+                              {u.email}
+                            </p>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDeleteTarget(u);
+                            }}
+                            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-400 transition hover:bg-red-50 hover:text-red-600"
+                          >
+                            <IconTrash size={17} />
+                          </button>
+                        </div>
+
+                        <div className="mt-3 flex flex-wrap items-center gap-2">
+                          <span
+                            className={`inline-flex rounded-full px-3 py-1 text-[11px] font-semibold capitalize ${
+                              roleBadgeClasses[u.role] || roleBadgeClasses.employee
                             }`}
-                        >
-                            {getInitials(u)}
+                          >
+                            {u.role}
+                          </span>
+
+                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-[11px] font-medium text-slate-600">
+                            <IconBriefcase size={13} />
+                            {u.position || "No position"}
+                          </span>
                         </div>
-                        <span className="font-semibold text-slate-900 transition">
-                            {buildFullName(u)}
-                        </span>
+
+                        <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] text-slate-500">
+                          <div className="rounded-xl bg-slate-50 px-3 py-2">
+                            <div className="flex items-center gap-1 text-slate-400">
+                              <IconShield size={13} />
+                              <span>Role</span>
+                            </div>
+                            <p className="mt-1 font-medium text-slate-700 capitalize">
+                              {u.role}
+                            </p>
+                          </div>
+
+                          <div className="rounded-xl bg-slate-50 px-3 py-2">
+                            <div className="flex items-center gap-1 text-slate-400">
+                              <IconCalendarEvent size={13} />
+                              <span>Created</span>
+                            </div>
+                            <p className="mt-1 font-medium text-slate-700">
+                              {formatDate(u.created_at)}
+                            </p>
+                          </div>
                         </div>
-                    </td>
-
-                    <td
-                        className={`px-6 py-5 align-middle text-slate-600 border-t border-slate-100 ${
-                        index === 0 ? "border-t-0" : ""
-                        }`}
-                    >
-                        {u.email}
-                    </td>
-
-                    <td
-                        className={`px-6 py-5 align-middle border-t border-slate-100 ${
-                        index === 0 ? "border-t-0" : ""
-                        }`}
-                    >
-                        <span
-                        className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold capitalize ${
-                            roleBadgeClasses[u.role] || roleBadgeClasses.employee
-                        }`}
-                        >
-                        {u.role}
-                        </span>
-                    </td>
-
-                    <td
-                        className={`px-6 py-5 align-middle text-slate-700 border-t border-slate-100 ${
-                        index === 0 ? "border-t-0" : ""
-                        }`}
-                    >
-                        {u.position || "—"}
-                    </td>
-
-                    <td
-                        className={`px-6 py-5 align-middle text-slate-500 border-t border-slate-100 ${
-                        index === 0 ? "border-t-0" : ""
-                        }`}
-                    >
-                        {formatDate(u.created_at)}
-                    </td>
-
-                    <td
-                        className={`px-6 py-5 align-middle text-right border-t border-slate-100 ${
-                        index === 0 ? "border-t-0" : ""
-                        }`}
-                    >
-                        <button
-                        type="button"
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            setDeleteTarget(u);
-                        }}
-                        className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 transition hover:bg-red-50 hover:text-red-600"
-                        >
-                        <IconTrash size={18} />
-                        </button>
-                    </td>
-                    </tr>
+                      </div>
+                    </div>
+                  </div>
                 ))}
-                </tbody>
-              </table>
-            </div>
+              </div>
+
+              {/* DESKTOP TABLE */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="min-w-full border-separate border-spacing-0 text-sm">
+                  <thead>
+                    <tr className="bg-slate-50">
+                      <th className="px-6 py-5 text-left text-sm font-semibold text-slate-700">
+                        Name
+                      </th>
+                      <th className="px-6 py-5 text-left text-sm font-semibold text-slate-700">
+                        Email address
+                      </th>
+                      <th className="px-6 py-5 text-left text-sm font-semibold text-slate-700">
+                        Role
+                      </th>
+                      <th className="px-6 py-5 text-left text-sm font-semibold text-slate-700">
+                        Position
+                      </th>
+                      <th className="px-6 py-5 text-left text-sm font-semibold text-slate-700">
+                        Created
+                      </th>
+                      <th className="px-6 py-5 text-right text-sm font-semibold text-slate-700" />
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {filteredUsers.map((u, index) => (
+                      <tr
+                        key={u.id}
+                        onClick={() => openUserModal(u.id)}
+                        className="group cursor-pointer transition-colors hover:bg-slate-50"
+                      >
+                        <td
+                          className={`px-6 py-5 align-middle text-slate-900 border-t border-slate-100 ${
+                            index === 0 ? "border-t-0" : ""
+                          }`}
+                        >
+                          <div className="flex w-full items-center gap-3 text-left">
+                            <div
+                              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-transform duration-200 group-hover:scale-105 ${
+                                avatarClasses[index % avatarClasses.length]
+                              }`}
+                            >
+                              {getInitials(u)}
+                            </div>
+                            <span className="font-semibold text-slate-900 transition">
+                              {buildFullName(u)}
+                            </span>
+                          </div>
+                        </td>
+
+                        <td
+                          className={`px-6 py-5 align-middle text-slate-600 border-t border-slate-100 ${
+                            index === 0 ? "border-t-0" : ""
+                          }`}
+                        >
+                          {u.email}
+                        </td>
+
+                        <td
+                          className={`px-6 py-5 align-middle border-t border-slate-100 ${
+                            index === 0 ? "border-t-0" : ""
+                          }`}
+                        >
+                          <span
+                            className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold capitalize ${
+                              roleBadgeClasses[u.role] || roleBadgeClasses.employee
+                            }`}
+                          >
+                            {u.role}
+                          </span>
+                        </td>
+
+                        <td
+                          className={`px-6 py-5 align-middle text-slate-700 border-t border-slate-100 ${
+                            index === 0 ? "border-t-0" : ""
+                          }`}
+                        >
+                          {u.position || "—"}
+                        </td>
+
+                        <td
+                          className={`px-6 py-5 align-middle text-slate-500 border-t border-slate-100 ${
+                            index === 0 ? "border-t-0" : ""
+                          }`}
+                        >
+                          {formatDate(u.created_at)}
+                        </td>
+
+                        <td
+                          className={`px-6 py-5 align-middle text-right border-t border-slate-100 ${
+                            index === 0 ? "border-t-0" : ""
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDeleteTarget(u);
+                            }}
+                            className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 transition hover:bg-red-50 hover:text-red-600"
+                          >
+                            <IconTrash size={18} />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
       </main>
@@ -637,17 +726,17 @@ export default function Users() {
               </div>
             ) : (
               <>
-                <div className="relative overflow-hidden border-b border-slate-200 bg-[linear-gradient(135deg,#fff7ed_0%,#ffffff_48%,#f8fafc_100%)] px-6 py-6 md:px-8">
+                <div className="relative overflow-hidden border-b border-slate-200 bg-[linear-gradient(135deg,#fff7ed_0%,#ffffff_48%,#f8fafc_100%)] px-5 py-5 sm:px-6 md:px-8">
                   <div className="relative flex flex-col gap-5 md:flex-row md:items-start md:justify-between">
                     <div className="flex min-w-0 items-center gap-4">
                       <div
-                        className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl text-lg font-bold shadow-sm ${selectedAvatarClass}`}
+                        className={`flex h-14 w-14 sm:h-16 sm:w-16 shrink-0 items-center justify-center rounded-2xl text-base sm:text-lg font-bold shadow-sm ${selectedAvatarClass}`}
                       >
                         {getInitials(selectedUser)}
                       </div>
 
                       <div className="min-w-0">
-                        <h2 className="truncate text-2xl font-bold tracking-tight text-slate-900">
+                        <h2 className="truncate text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
                           {buildFullName(selectedUser)}
                         </h2>
 
@@ -671,7 +760,7 @@ export default function Users() {
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-end gap-3">
+                    <div className="flex flex-wrap items-center justify-end gap-3">
                       {!isEditing ? (
                         <button
                           type="button"
@@ -717,7 +806,7 @@ export default function Users() {
                   </div>
                 </div>
 
-                <div className="max-h-[70vh] overflow-y-auto px-6 py-6 md:px-8">
+                <div className="max-h-[70vh] overflow-y-auto px-5 py-5 sm:px-6 sm:py-6 md:px-8">
                   <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.2fr_0.8fr]">
                     <div className="space-y-6">
                       <section className="rounded-[28px] border border-slate-200 bg-white p-5 shadow-sm">
