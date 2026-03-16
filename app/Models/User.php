@@ -26,6 +26,8 @@ class User extends Authenticatable
         'unit',
         'section_head',
         'regional_director',
+        'recovery_favorite_color',
+        'recovery_pet_name',
     ];
 
     protected $hidden = [

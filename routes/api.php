@@ -73,6 +73,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/users/{id}', [UserManagementController::class, 'show']);
     Route::put('/users/{id}', [UserManagementController::class, 'update']);
     Route::delete('/users/{id}', [UserManagementController::class, 'destroy']);
+    Route::put('/users/{id}/recovery-info', [UserManagementController::class, 'updateRecoveryInfo']);
 
     // Calendar (mutations protected)
     Route::post('/calendar-entries', [CalendarEntryController::class, 'store']);

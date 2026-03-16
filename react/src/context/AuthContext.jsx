@@ -8,7 +8,7 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Load user from localStorage on refresh
+  
   useEffect(() => {
     const storedUser = localStorage.getItem("user");
 
@@ -31,7 +31,7 @@ export const AuthProvider = ({ children }) => {
     setUser(userData);
   };
 
-  // ✅ UPDATE USER (for profile photo update / name update etc.)
+
   const updateUser = (patch) => {
     setUser((prev) => {
       const updated = { ...prev, ...patch };
@@ -51,7 +51,7 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem("user");
     localStorage.removeItem("token");
     
-      // ✅ optional but recommended
+    
     localStorage.removeItem("dashboard_filter_v1");
 
     setUser(null);
@@ -62,7 +62,7 @@ export const AuthProvider = ({ children }) => {
       value={{
         user,
         login,
-        updateUser, // ✅ added
+        updateUser, 
         logout,
         loading,
         isAuthenticated: !!user,

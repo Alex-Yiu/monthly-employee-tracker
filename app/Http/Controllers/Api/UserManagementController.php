@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 class UserManagementController extends Controller
@@ -56,7 +57,26 @@ class UserManagementController extends Controller
 
         $user = User::findOrFail($id);
 
-        return response()->json($user);
+        return response()->json([
+            'id' => $user->id,
+            'name' => $user->name,
+            'first_name' => $user->first_name,
+            'middle_name' => $user->middle_name,
+            'last_name' => $user->last_name,
+            'suffix' => $user->suffix,
+            'email' => $user->email,
+            'role' => $user->role ?? 'employee',
+            'position' => $user->position,
+            'unit' => $user->unit,
+            'section_head' => $user->section_head,
+            'regional_director' => $user->regional_director,
+            'profile_photo' => $user->profile_photo,
+            'profile_photo_url' => $user->profile_photo_url,
+            'created_at' => $user->created_at,
+            'updated_at' => $user->updated_at,
+            'has_recovery_favorite_color' => !empty($user->recovery_favorite_color),
+            'has_recovery_pet_name' => !empty($user->recovery_pet_name),
+        ]);
     }
 
     /**
@@ -95,6 +115,14 @@ class UserManagementController extends Controller
         }
 
         return Str::upper($value);
+    }
+
+    /**
+     * Normalize recovery answer
+     */
+    private function normalizeAnswer(?string $value): string
+    {
+        return strtolower(trim((string) $value));
     }
 
     /**
@@ -157,7 +185,78 @@ class UserManagementController extends Controller
 
         return response()->json([
             'message' => 'User updated successfully.',
-            'user' => $user,
+            'user' => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'first_name' => $user->first_name,
+                'middle_name' => $user->middle_name,
+                'last_name' => $user->last_name,
+                'suffix' => $user->suffix,
+                'email' => $user->email,
+                'role' => $user->role ?? 'employee',
+                'position' => $user->position,
+                'unit' => $user->unit,
+                'section_head' => $user->section_head,
+                'regional_director' => $user->regional_director,
+                'profile_photo' => $user->profile_photo,
+                'profile_photo_url' => $user->profile_photo_url,
+                'created_at' => $user->created_at,
+                'updated_at' => $user->updated_at,
+                'has_recovery_favorite_color' => !empty($user->recovery_favorite_color),
+                'has_recovery_pet_name' => !empty($user->recovery_pet_name),
+            ],
+        ], 200);
+    }
+
+    /**
+     * Admin: update another user's recovery info
+     */
+    public function updateRecoveryInfo(Request $request, $id)
+    {
+        if (($request->user()->role ?? 'employee') !== 'admin') {
+            return response()->json([
+                'message' => 'Unauthorized',
+            ], 403);
+        }
+
+        $user = User::findOrFail($id);
+
+        $validated = $request->validate([
+            'favorite_color_answer' => 'required|string|max:255',
+            'pet_name_answer' => 'required|string|max:255',
+        ]);
+
+        $user->recovery_favorite_color = Hash::make(
+            $this->normalizeAnswer($validated['favorite_color_answer'])
+        );
+        $user->recovery_pet_name = Hash::make(
+            $this->normalizeAnswer($validated['pet_name_answer'])
+        );
+        $user->save();
+        $user->refresh();
+
+        return response()->json([
+            'message' => 'Recovery information updated successfully.',
+            'user' => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'first_name' => $user->first_name,
+                'middle_name' => $user->middle_name,
+                'last_name' => $user->last_name,
+                'suffix' => $user->suffix,
+                'email' => $user->email,
+                'role' => $user->role ?? 'employee',
+                'position' => $user->position,
+                'unit' => $user->unit,
+                'section_head' => $user->section_head,
+                'regional_director' => $user->regional_director,
+                'profile_photo' => $user->profile_photo,
+                'profile_photo_url' => $user->profile_photo_url,
+                'created_at' => $user->created_at,
+                'updated_at' => $user->updated_at,
+                'has_recovery_favorite_color' => !empty($user->recovery_favorite_color),
+                'has_recovery_pet_name' => !empty($user->recovery_pet_name),
+            ],
         ], 200);
     }
 

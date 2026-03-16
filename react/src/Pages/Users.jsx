@@ -7,10 +7,11 @@ import {
   IconX,
   IconCheck,
   IconEdit,
-  IconMail,
   IconBriefcase,
   IconCalendarEvent,
   IconShield,
+  IconChevronDown,
+  IconChevronUp,
 } from "@tabler/icons-react";
 import Navbar from "../Components/Navbar";
 import api from "../api/axios";
@@ -106,6 +107,12 @@ const ReadField = ({ value, capitalize = false }) => (
   </div>
 );
 
+const RecoveryStatusField = ({ value }) => (
+  <div className="flex min-h-12 items-center rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800">
+    {value}
+  </div>
+);
+
 const roleBadgeClasses = {
   admin: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200",
   employee: "bg-slate-100 text-slate-700 ring-1 ring-slate-200",
@@ -130,6 +137,14 @@ export default function Users() {
   const [modalLoading, setModalLoading] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  const [recoveryData, setRecoveryData] = useState({
+    favorite_color_answer: "",
+    pet_name_answer: "",
+  });
+  const [isRecoveryEditing, setIsRecoveryEditing] = useState(false);
+  const [savingRecovery, setSavingRecovery] = useState(false);
+  const [isRecoveryOpen, setIsRecoveryOpen] = useState(false);
 
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
@@ -173,7 +188,7 @@ export default function Users() {
           return;
         }
 
-        if (selectedUser && !saving) {
+        if (selectedUser && !saving && !savingRecovery) {
           closeModal();
         }
 
@@ -183,7 +198,7 @@ export default function Users() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedUser, saving, deleteTarget, deleting]);
+  }, [selectedUser, saving, savingRecovery, deleteTarget, deleting]);
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -224,6 +239,12 @@ export default function Users() {
     setTempData(INITIAL_FORM);
     setModalLoading(true);
     setIsEditing(false);
+    setIsRecoveryEditing(false);
+    setIsRecoveryOpen(false);
+    setRecoveryData({
+      favorite_color_answer: "",
+      pet_name_answer: "",
+    });
 
     try {
       const res = await api.get(`/users/${id}`);
@@ -251,10 +272,16 @@ export default function Users() {
   };
 
   const closeModal = () => {
-    if (saving) return;
+    if (saving || savingRecovery) return;
     setSelectedUser(null);
     setTempData(INITIAL_FORM);
     setIsEditing(false);
+    setIsRecoveryEditing(false);
+    setIsRecoveryOpen(false);
+    setRecoveryData({
+      favorite_color_answer: "",
+      pet_name_answer: "",
+    });
   };
 
   const resetEditState = () => {
@@ -279,6 +306,30 @@ export default function Users() {
   const handleChange = (e) => {
     const { name, value } = e.target;
     setTempData((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleRecoveryChange = (e) => {
+    const { name, value } = e.target;
+    setRecoveryData((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const startRecoveryEditing = () => {
+    setRecoveryData({
+      favorite_color_answer: "",
+      pet_name_answer: "",
+    });
+    setIsRecoveryOpen(true);
+    setIsRecoveryEditing(true);
+  };
+
+  const cancelRecoveryEditing = () => {
+    if (savingRecovery) return;
+
+    setRecoveryData({
+      favorite_color_answer: "",
+      pet_name_answer: "",
+    });
+    setIsRecoveryEditing(false);
   };
 
   const handleBlurNormalize = (e) => {
@@ -361,6 +412,52 @@ export default function Users() {
     }
   };
 
+  const saveRecoveryInfo = async () => {
+    if (!selectedUser?.id) return;
+
+    if (
+      !recoveryData.favorite_color_answer.trim() ||
+      !recoveryData.pet_name_answer.trim()
+    ) {
+      showToast("error", "Please fill in both recovery answers.");
+      return;
+    }
+
+    setSavingRecovery(true);
+
+    try {
+      const res = await api.put(`/users/${selectedUser.id}/recovery-info`, {
+        favorite_color_answer: recoveryData.favorite_color_answer,
+        pet_name_answer: recoveryData.pet_name_answer,
+      });
+
+      const updatedUser = res.data.user;
+
+      setSelectedUser(updatedUser);
+      setUsers((prev) =>
+        prev.map((u) => (u.id === updatedUser.id ? { ...u, ...updatedUser } : u))
+      );
+
+      setIsRecoveryEditing(false);
+      setRecoveryData({
+        favorite_color_answer: "",
+        pet_name_answer: "",
+      });
+
+      showToast("success", "Recovery information updated successfully.");
+    } catch (err) {
+      const backendMsg =
+        err.response?.data?.message ||
+        (err.response?.data?.errors
+          ? Object.values(err.response.data.errors).flat().join(" ")
+          : null);
+
+      showToast("error", backendMsg || "Failed to update recovery information.");
+    } finally {
+      setSavingRecovery(false);
+    }
+  };
+
   const handleDeleteUser = async () => {
     if (!deleteTarget?.id) return;
 
@@ -375,6 +472,12 @@ export default function Users() {
         setSelectedUser(null);
         setTempData(INITIAL_FORM);
         setIsEditing(false);
+        setIsRecoveryEditing(false);
+        setIsRecoveryOpen(false);
+        setRecoveryData({
+          favorite_color_answer: "",
+          pet_name_answer: "",
+        });
       }
 
       showToast("success", "User deleted successfully.");
@@ -514,7 +617,6 @@ export default function Users() {
             </div>
           ) : (
             <>
-              {/* MOBILE CARDS */}
               <div className="block md:hidden divide-y divide-slate-100">
                 {filteredUsers.map((u, index) => (
                   <div
@@ -596,7 +698,6 @@ export default function Users() {
                 ))}
               </div>
 
-              {/* DESKTOP TABLE */}
               <div className="hidden md:block overflow-x-auto">
                 <table className="min-w-full border-separate border-spacing-0 text-sm">
                   <thead>
@@ -765,7 +866,8 @@ export default function Users() {
                         <button
                           type="button"
                           onClick={() => setIsEditing(true)}
-                          className="inline-flex h-11 items-center justify-center gap-2 rounded-2xl bg-[#F28920] px-5 text-sm font-medium text-white shadow-sm transition hover:bg-[#d97b1c]"
+                          disabled={savingRecovery}
+                          className="inline-flex h-11 items-center justify-center gap-2 rounded-2xl bg-[#F28920] px-5 text-sm font-medium text-white shadow-sm transition hover:bg-[#d97b1c] disabled:opacity-60"
                         >
                           <IconEdit size={18} />
                           Edit
@@ -775,7 +877,7 @@ export default function Users() {
                           <button
                             type="button"
                             onClick={resetEditState}
-                            disabled={saving}
+                            disabled={saving || savingRecovery}
                             className="inline-flex h-11 items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
                           >
                             <IconX size={18} />
@@ -785,7 +887,7 @@ export default function Users() {
                           <button
                             type="button"
                             onClick={saveChanges}
-                            disabled={saving}
+                            disabled={saving || savingRecovery}
                             className="inline-flex h-11 items-center justify-center gap-2 rounded-2xl bg-[#F28920] px-5 text-sm font-medium text-white shadow-sm transition hover:bg-[#d97b1c] disabled:opacity-60"
                           >
                             <IconCheck size={18} />
@@ -797,7 +899,7 @@ export default function Users() {
                       <button
                         type="button"
                         onClick={closeModal}
-                        disabled={saving}
+                        disabled={saving || savingRecovery}
                         className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 hover:text-slate-700 disabled:opacity-50"
                       >
                         <IconX size={20} />
@@ -830,7 +932,7 @@ export default function Users() {
                                   value={tempData[name]}
                                   onChange={handleChange}
                                   onBlur={handleBlurNormalize}
-                                  disabled={saving}
+                                  disabled={saving || savingRecovery}
                                   className="h-12 w-full rounded-2xl border border-slate-300 bg-white px-4 text-sm text-slate-900 outline-none transition focus:border-[#F28920] focus:ring-4 focus:ring-[#F28920]/10 disabled:opacity-60"
                                 />
                               ) : (
@@ -861,7 +963,7 @@ export default function Users() {
                                   value={tempData[name]}
                                   onChange={handleChange}
                                   onBlur={handleBlurNormalize}
-                                  disabled={saving}
+                                  disabled={saving || savingRecovery}
                                   className="h-12 w-full rounded-2xl border border-slate-300 bg-white px-4 text-sm text-slate-900 outline-none transition focus:border-[#F28920] focus:ring-4 focus:ring-[#F28920]/10 disabled:opacity-60"
                                 />
                               ) : (
@@ -893,7 +995,7 @@ export default function Users() {
                                 name="role"
                                 value={tempData.role}
                                 onChange={handleChange}
-                                disabled={saving}
+                                disabled={saving || savingRecovery}
                                 className="h-12 w-full rounded-2xl border border-slate-300 bg-white px-4 text-sm text-slate-900 outline-none transition focus:border-[#F28920] focus:ring-4 focus:ring-[#F28920]/10 disabled:opacity-60"
                               >
                                 <option value="employee">employee</option>
@@ -911,6 +1013,147 @@ export default function Users() {
                             <ReadField value={formatDate(selectedUser.created_at)} />
                           </div>
                         </div>
+                      </section>
+
+                      <section className="overflow-hidden rounded-[28px] border border-slate-200 bg-white shadow-sm">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!savingRecovery) {
+                              setIsRecoveryOpen((prev) => !prev);
+                            }
+                          }}
+                          className="w-full flex items-center justify-between gap-4 px-5 py-5 text-left hover:bg-slate-50 transition-colors"
+                          disabled={savingRecovery}
+                        >
+                          <div>
+                            <h3 className="text-base font-semibold text-slate-900">
+                              Recovery Information
+                            </h3>
+                            <p className="mt-1 text-sm text-slate-500">
+                              Click to view account recovery setup status
+                            </p>
+                          </div>
+
+                          <span className="text-slate-500 shrink-0">
+                            {isRecoveryOpen ? (
+                              <IconChevronUp size={22} />
+                            ) : (
+                              <IconChevronDown size={22} />
+                            )}
+                          </span>
+                        </button>
+
+                        {isRecoveryOpen && (
+                          <div className="border-t border-slate-100 px-5 pb-5 pt-5">
+                            {!isRecoveryEditing ? (
+                              <>
+                                <div className="space-y-5">
+                                  <div>
+                                    <label className="mb-2 block text-sm font-medium text-slate-700">
+                                      Favorite color
+                                    </label>
+                                    <RecoveryStatusField
+                                      value={
+                                        selectedUser?.has_recovery_favorite_color
+                                          ? "Set"
+                                          : "Needs setup"
+                                      }
+                                    />
+                                  </div>
+
+                                  <div>
+                                    <label className="mb-2 block text-sm font-medium text-slate-700">
+                                      Pet name
+                                    </label>
+                                    <RecoveryStatusField
+                                      value={
+                                        selectedUser?.has_recovery_pet_name
+                                          ? "Set"
+                                          : "Needs setup"
+                                      }
+                                    />
+                                  </div>
+                                </div>
+
+                                <div className="mt-4">
+                                  <p className="text-sm text-slate-500">
+                                    Recovery answers are stored securely and cannot be viewed directly.
+                                  </p>
+                                </div>
+
+                                <div className="mt-5 flex justify-end">
+                                  <button
+                                    type="button"
+                                    onClick={startRecoveryEditing}
+                                    disabled={saving || savingRecovery || isEditing}
+                                    className="inline-flex h-11 items-center justify-center gap-2 rounded-2xl bg-[#F28920] px-5 text-sm font-medium text-white shadow-sm transition hover:bg-[#d97b1c] disabled:opacity-60"
+                                  >
+                                    <IconEdit size={18} />
+                                    {selectedUser?.has_recovery_favorite_color &&
+                                    selectedUser?.has_recovery_pet_name
+                                      ? "Update Recovery Info"
+                                      : "Set Recovery Info"}
+                                  </button>
+                                </div>
+                              </>
+                            ) : (
+                              <div className="space-y-5">
+                                <div>
+                                  <label className="mb-2 block text-sm font-medium text-slate-700">
+                                    Favorite color
+                                  </label>
+                                  <input
+                                    type="text"
+                                    name="favorite_color_answer"
+                                    value={recoveryData.favorite_color_answer}
+                                    onChange={handleRecoveryChange}
+                                    disabled={savingRecovery}
+                                    placeholder="Enter favorite color"
+                                    className="h-12 w-full rounded-2xl border border-slate-300 bg-white px-4 text-sm text-slate-900 outline-none transition focus:border-[#F28920] focus:ring-4 focus:ring-[#F28920]/10 disabled:opacity-60"
+                                  />
+                                </div>
+
+                                <div>
+                                  <label className="mb-2 block text-sm font-medium text-slate-700">
+                                    Pet name
+                                  </label>
+                                  <input
+                                    type="text"
+                                    name="pet_name_answer"
+                                    value={recoveryData.pet_name_answer}
+                                    onChange={handleRecoveryChange}
+                                    disabled={savingRecovery}
+                                    placeholder="Enter pet name"
+                                    className="h-12 w-full rounded-2xl border border-slate-300 bg-white px-4 text-sm text-slate-900 outline-none transition focus:border-[#F28920] focus:ring-4 focus:ring-[#F28920]/10 disabled:opacity-60"
+                                  />
+                                </div>
+
+                                <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
+                                  <button
+                                    type="button"
+                                    onClick={cancelRecoveryEditing}
+                                    disabled={savingRecovery}
+                                    className="inline-flex h-11 items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
+                                  >
+                                    <IconX size={18} />
+                                    Cancel
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={saveRecoveryInfo}
+                                    disabled={savingRecovery}
+                                    className="inline-flex h-11 items-center justify-center gap-2 rounded-2xl bg-[#F28920] px-5 text-sm font-medium text-white shadow-sm transition hover:bg-[#d97b1c] disabled:opacity-60"
+                                  >
+                                    <IconCheck size={18} />
+                                    {savingRecovery ? "Saving..." : "Save Recovery Info"}
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </section>
                     </div>
                   </div>
