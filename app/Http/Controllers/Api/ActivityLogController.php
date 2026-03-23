@@ -10,7 +10,7 @@ class ActivityLogController extends Controller
     public function index()
     {
         $logs = ActivityLog::latest()
-            ->paginate(15) // 🔹 pagination ready
+            ->paginate(15) // 
             ->through(function ($log) {
                 return [
                     'id' => $log->id,
@@ -18,7 +18,7 @@ class ActivityLogController extends Controller
                     'action' => $log->action,
                     'description' => $log->description,
                     'entry_id' => $log->entry_id,
-                    'created_at' => $log->created_at, // 🔹 raw date
+                    'created_at' => $log->created_at, // 
                     'timestamp' => optional($log->created_at)->format('M d, Y h:i A'),
                 ];
             });
