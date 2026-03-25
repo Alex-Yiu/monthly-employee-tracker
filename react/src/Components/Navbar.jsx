@@ -102,6 +102,7 @@ export default function Navbar() {
     { path: "/tracker", label: "Calendar", adminOnly: false },
     { path: "/logs", label: "Activity Logs", adminOnly: true },
     { path: "/users", label: "Employees", adminOnly: true },
+    { path: "/user-balance", label: "User Balance", adminOnly: true },
   ];
 
   const profileImgSrc =

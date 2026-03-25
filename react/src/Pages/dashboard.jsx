@@ -445,7 +445,7 @@ export default function Dashboard() {
                         </div>
 
                         <div className="mt-2 px-1 text-[11px] text-gray-500 flex items-center justify-between">
-                          <span>Pick one or more months</span>
+                          <span>Pick one or more    </span>
                           <span className="font-medium text-gray-600">{selectedMonths.length} selected</span>
                         </div>
                       </div>

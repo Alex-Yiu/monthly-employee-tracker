@@ -12,7 +12,6 @@ class CalendarEntry extends Model
     protected $fillable = [
         'employee_id',
         'created_by',
-
         'date',
         'name',
         'status',
@@ -36,14 +35,29 @@ class CalendarEntry extends Model
         'updated_at' => 'datetime',
     ];
 
+    /**
+     * Relationship to User (since employees are stored in users table)
+     */
     public function employee()
     {
-        return $this->belongsTo(Employee::class, 'employee_id');
+        return $this->belongsTo(User::class, 'employee_id');
     }
 
-    // ✅ optional: access creator relationship
+    /**
+     * Alternative cleaner name (recommended to use this in code)
+     */
+    public function user()
+    {
+        return $this->belongsTo(User::class, 'employee_id');
+    }
+
     public function creator()
     {
-        return $this->belongsTo(\App\Models\User::class, 'created_by');
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function userBalance()
+    {
+        return $this->hasMany(UserBalance::class);   // Fixed class name (capital U)
     }
 }

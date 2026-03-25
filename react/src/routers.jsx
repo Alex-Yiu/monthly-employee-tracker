@@ -10,6 +10,7 @@ import SignUp from "./Pages/SignUp";
 import RecoverAccount from "./Pages/RecoverAccount";
 import ResetPassword from "./Pages/ResetPassword";
 import PrivateRoute from "./components/PrivateRoute";
+import UserBalance from "./Pages/UserBalance";
 
 const router = createBrowserRouter([
   {
@@ -56,6 +57,12 @@ const router = createBrowserRouter([
         path: "/users",
         element: <Users />,
       },
+
+      {
+        path: "/user-balance",
+        element: <UserBalance />,
+      },
+
     ],
   },
 

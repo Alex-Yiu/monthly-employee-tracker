@@ -5,9 +5,9 @@ namespace App\Http\Controllers\Api;
 use App\Helpers\ActivityLogger;
 use App\Http\Controllers\Controller;
 use App\Models\CalendarEntry;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 
@@ -16,14 +16,11 @@ class CalendarEntryController extends Controller
     /**
      * ✅ Admin guard:
      * Only admins can create/update/delete entries.
-     * Employees can still view (index) and download.
      */
     private function ensureAdmin(Request $request)
     {
         $user = $request->user();
 
-        // If you put routes behind auth:sanctum, $user exists.
-        // If not authenticated, treat as forbidden for mutations.
         if (!$user || ($user->role ?? 'employee') !== 'admin') {
             abort(403, 'Forbidden. Admin access only.');
         }
@@ -39,7 +36,7 @@ class CalendarEntryController extends Controller
             $query->where('date', 'like', $request->month . '%');
         }
 
-        return $query->get();
+        return $query->with('employee')->get();
     }
 
     /**
@@ -50,35 +47,31 @@ class CalendarEntryController extends Controller
         $user = $this->ensureAdmin($request);
 
         $validated = $request->validate([
-            'employee_id' => 'required|exists:employees,id',
-            'date' => 'required|date|date_format:Y-m-d',
-            'name' => 'nullable|string|max:255',
-            'status' => 'required|in:on_leave,cto,auto_offset,on_leave_not_filed,auto_offset_not_filed,on_duty',
-            'remarks' => 'nullable|string|max:1000',
-            'color' => 'required|string|max:20',
-            'attachment' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:10240',
-
-            // ✅ Leave fields
-            'leave_type' => 'nullable|string|max:255',
-
-            // ✅ match UI (letters + spaces + hyphen + apostrophe)
+            'employee_id'      => 'required|exists:users,id',
+            'date'             => 'required|date|date_format:Y-m-d',
+            'name'             => 'nullable|string|max:255',
+            'status'           => 'required|in:on_leave,cto,auto_offset,on_leave_not_filed,auto_offset_not_filed,on_duty',
+            'remarks'          => 'nullable|string|max:1000',
+            'color'            => 'required|string|max:20',
+            'attachment'       => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:10240',
+            'leave_type'       => 'nullable|string|max:255',
             'leave_type_other' => ['nullable', 'string', 'max:255', "regex:/^[A-Za-z\s\-\']+$/"],
         ]);
 
         $data = $validated;
 
-        // ✅ Keep leave fields ONLY for leave statuses
+        // Handle leave fields logic
         $isLeaveStatus = in_array($data['status'], ['on_leave', 'on_leave_not_filed']);
         if (!$isLeaveStatus) {
             $data['leave_type'] = null;
             $data['leave_type_other'] = null;
         } else {
-            // if leave_type is not "Others", clear leave_type_other
             if (($data['leave_type'] ?? null) !== 'Others') {
                 $data['leave_type_other'] = null;
             }
         }
 
+        // Handle file upload
         if ($request->hasFile('attachment')) {
             $file = $request->file('attachment');
             $path = $file->store('attachments', 'public');
@@ -87,16 +80,24 @@ class CalendarEntryController extends Controller
             $data['original_file_name'] = $file->getClientOriginalName();
         }
 
+        // Create the entry
         $entry = CalendarEntry::create($data);
+
+        // ✅ FIXED: Get employee name for better logging
+        $employee = User::find($entry->employee_id);
+        $employeeName = $employee ? $employee->name : "Employee #{$entry->employee_id}";
 
         $actor = $user->name ?? 'Admin';
 
         ActivityLogger::log(
             $actor,
             'create',
-            "created a calendar entry for {$entry->name} on {$entry->date}",
+            "created a calendar entry for {$employeeName} on {$entry->date}",
             $entry->id
         );
+
+        // Load employee relationship for response
+        $entry->load('employee');
 
         return response()->json($entry, 201);
     }
@@ -113,33 +114,25 @@ class CalendarEntryController extends Controller
         $oldStatus = $entry->status;
         $oldRemarks = $entry->remarks;
 
-        Log::info('UPDATE REQUEST DATA', $request->all());
-
         $validated = $request->validate([
-            'status' => 'sometimes|required|string',
-            'color' => 'sometimes|nullable|string',
-            'remarks' => 'sometimes|nullable|string|max:1000',
-            'attachment' => 'sometimes|file|mimes:jpg,jpeg,png,pdf|max:10240',
+            'status'           => 'sometimes|required|string',
+            'color'            => 'sometimes|nullable|string',
+            'remarks'          => 'sometimes|nullable|string|max:1000',
+            'attachment'       => 'sometimes|file|mimes:jpg,jpeg,png,pdf|max:10240',
             'clear_attachment' => 'sometimes|boolean',
-
-            // ✅ Leave fields
-            'leave_type' => 'sometimes|nullable|string|max:255',
+            'leave_type'       => 'sometimes|nullable|string|max:255',
             'leave_type_other' => ['sometimes', 'nullable', 'string', 'max:255', "regex:/^[A-Za-z\s\-\']+$/"],
         ]);
 
         if ($request->has('status')) {
             $entry->status = $validated['status'];
         }
-
         if ($request->has('color')) {
             $entry->color = $validated['color'];
         }
-
         if ($request->has('remarks')) {
             $entry->remarks = $validated['remarks'];
         }
-
-        // ✅ leave fields
         if ($request->has('leave_type')) {
             $entry->leave_type = $validated['leave_type'];
         }
@@ -147,7 +140,7 @@ class CalendarEntryController extends Controller
             $entry->leave_type_other = $validated['leave_type_other'];
         }
 
-        // ✅ Enforce leave rules based on FINAL status
+        // Enforce leave rules
         $isLeaveStatus = in_array($entry->status, ['on_leave', 'on_leave_not_filed']);
         if (!$isLeaveStatus) {
             $entry->leave_type = null;
@@ -160,12 +153,15 @@ class CalendarEntryController extends Controller
 
         $actor = $user->name ?? 'Admin';
 
-        // 🧹 REMOVE EXISTING FILE
+        // Get employee name once for all logs
+        $employee = User::find($entry->employee_id);
+        $employeeName = $employee ? $employee->name : "Employee #{$entry->employee_id}";
+
+        // Remove existing file if requested
         if ($request->boolean('clear_attachment')) {
             if ($entry->attachment_path) {
                 Storage::disk('public')->delete($entry->attachment_path);
             }
-
             $entry->attachment_path = null;
             $entry->original_file_name = null;
             $entry->file_name = null;
@@ -173,12 +169,12 @@ class CalendarEntryController extends Controller
             ActivityLogger::log(
                 $actor,
                 'remove_attachment',
-                "removed attachment from {$entry->name}'s entry on {$entry->date}",
+                "removed attachment from {$employeeName}'s entry on {$entry->date}",
                 $entry->id
             );
         }
 
-        // 📎 UPLOAD NEW FILE
+        // Upload new file
         if ($request->hasFile('attachment')) {
             if ($entry->attachment_path) {
                 Storage::disk('public')->delete($entry->attachment_path);
@@ -194,30 +190,34 @@ class CalendarEntryController extends Controller
             ActivityLogger::log(
                 $actor,
                 'attach_file',
-                "attached a file to {$entry->name}'s entry on {$entry->date}",
+                "attached a file to {$employeeName}'s entry on {$entry->date}",
                 $entry->id
             );
         }
 
         $entry->save();
 
+        // Log status change with employee name
         if ($oldStatus !== $entry->status) {
             ActivityLogger::log(
                 $actor,
                 'update_status',
-                "changed {$entry->name}'s status from **{$oldStatus}** to **{$entry->status}**",
+                "changed {$employeeName}'s status from {$oldStatus} to {$entry->status} on {$entry->date}",
                 $entry->id
             );
         }
 
+        // Log remarks change
         if ($oldRemarks !== $entry->remarks) {
             ActivityLogger::log(
                 $actor,
                 'update_remarks',
-                "updated remarks for {$entry->name}'s entry on {$entry->date}",
+                "updated remarks for {$employeeName} on {$entry->date}",
                 $entry->id
             );
         }
+
+        $entry->load('employee');
 
         return response()->json($entry);
     }
@@ -235,12 +235,15 @@ class CalendarEntryController extends Controller
             Storage::disk('public')->delete($entry->attachment_path);
         }
 
+        $employee = User::find($entry->employee_id);
+        $employeeName = $employee ? $employee->name : "Employee #{$entry->employee_id}";
+
         $actor = $user->name ?? 'Admin';
 
         ActivityLogger::log(
             $actor,
             'delete',
-            "deleted calendar entry of {$entry->name} on {$entry->date}",
+            "deleted calendar entry for {$employeeName} on {$entry->date}",
             $entry->id
         );
 
@@ -250,8 +253,7 @@ class CalendarEntryController extends Controller
     }
 
     /**
-     * DOWNLOAD (viewable by employees)
-     * If you want admin-only downloads too, call ensureAdmin() here.
+     * DOWNLOAD ATTACHMENT
      */
     public function download(Request $request, $id)
     {

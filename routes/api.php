@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\CompanyHolidayController;
 use App\Http\Controllers\Api\CompanyAlertController;
 use App\Http\Controllers\Api\PlannedForcedLeaveController;
 use App\Http\Controllers\Api\UserManagementController;
+use App\Http\Controllers\UserBalanceController;
 
 // ✅ DEBUG (TEMP): confirm you are hitting the correct Laravel project
 Route::get('/ping', function () {
@@ -108,4 +109,16 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Logout
     Route::post('/logout', [AuthController::class, 'logout']);
+
+    Route::get('/balances/{userBalance}', [UserBalanceController::class, 'show'])
+        ->name('userBalance.show');
+
+    //Employees
+    Route::get('/employees', function () {
+        return \App\Models\User::where('role', 'employee')
+            ->whereNotNull('name')
+            ->select('id', 'name')
+            ->orderBy('name')
+            ->get();
+    });
 });

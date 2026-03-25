@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;        // ← Added this line
 use App\Exports\DashboardEntriesExport;
 use App\Exports\DashboardEntriesCsvExport;
 use Maatwebsite\Excel\Facades\Excel;
@@ -14,9 +15,7 @@ class DashboardController extends Controller
 {
     public function all(Request $request)
     {
-        // ✅ supports either:
-        // - ?month=YYYY-MM (old)
-        // - ?months[]=YYYY-MM&months[]=YYYY-MM (new)
+        // ✅ supports either: ?month=YYYY-MM or ?months[]=YYYY-MM
         $months = $request->query('months', null);
         $singleMonth = $request->query('month', now()->format('Y-m'));
 
@@ -24,19 +23,18 @@ class DashboardController extends Controller
         if (is_string($months)) {
             $months = [$months];
         }
-
         if (!is_array($months) || count($months) === 0) {
             $months = [$singleMonth];
         }
 
-        // ✅ validate all months
+        // Validate months
         foreach ($months as $m) {
             if (!preg_match('/^\d{4}-\d{2}$/', $m)) {
                 return response()->json(['error' => 'Invalid month format. Use YYYY-MM'], 400);
             }
         }
 
-        // ✅ reusable month filter (OR where like)
+        // Reusable month filter
         $applyMonthFilter = function ($query) use ($months) {
             return $query->where(function ($q) use ($months) {
                 foreach ($months as $m) {
@@ -49,7 +47,7 @@ class DashboardController extends Controller
             $baseQuery = DB::table('calendar_entries');
             $applyMonthFilter($baseQuery);
 
-            // ✅ Stats (CTO overall = CTO + Auto-offset)
+            // Stats
             $stats = $baseQuery->clone()
                 ->selectRaw('
                     COUNT(*) as total_entries,
@@ -61,34 +59,34 @@ class DashboardController extends Controller
                 ')
                 ->first();
 
-            // ✅ grouped totals can accept single or multiple statuses
+            // Grouped totals
             $groupedTotals = function ($statuses) use ($applyMonthFilter) {
                 $statuses = is_array($statuses) ? $statuses : [$statuses];
 
                 $q = DB::table('calendar_entries')
-                    ->join('employees', 'calendar_entries.employee_id', '=', 'employees.id')
+                    ->join('users', 'calendar_entries.employee_id', '=', 'users.id')
                     ->select(
                         'calendar_entries.employee_id',
-                        'employees.name',
+                        'users.name',
                         DB::raw('COUNT(*) as total')
                     );
 
                 $applyMonthFilter($q);
 
                 return $q->whereIn('calendar_entries.status', $statuses)
-                    ->groupBy('calendar_entries.employee_id', 'employees.name')
+                    ->groupBy('calendar_entries.employee_id', 'users.name')
                     ->orderByDesc('total')
                     ->get();
             };
 
-            // ✅ Planned Forced Leaves grouped totals
+            // Planned Forced Leaves
             $plannedForcedGroupedTotals = function () use ($applyMonthFilter) {
                 $q = DB::table('calendar_entries')
-                    ->leftJoin('employees', 'calendar_entries.employee_id', '=', 'employees.id')
+                    ->leftJoin('users', 'calendar_entries.employee_id', '=', 'users.id')
                     ->where('calendar_entries.status', 'planned_forced_leave')
                     ->select(
                         'calendar_entries.employee_id',
-                        DB::raw('COALESCE(employees.name, calendar_entries.name) as name'),
+                        DB::raw('COALESCE(users.name, calendar_entries.name) as name'),
                         DB::raw('COUNT(*) as total')
                     );
 
@@ -99,14 +97,14 @@ class DashboardController extends Controller
                     ->get();
             };
 
-            // ✅ Leave cards with latest + history
+            // Leave cards with latest + history
             $leaveGroupedWithHistory = function ($status) use ($applyMonthFilter) {
                 $q = DB::table('calendar_entries')
-                    ->join('employees', 'calendar_entries.employee_id', '=', 'employees.id')
+                    ->join('users', 'calendar_entries.employee_id', '=', 'users.id')
                     ->where('calendar_entries.status', $status)
                     ->select(
                         'calendar_entries.employee_id',
-                        'employees.name',
+                        'users.name',
                         'calendar_entries.date',
                         'calendar_entries.leave_type',
                         'calendar_entries.leave_type_other',
@@ -117,59 +115,50 @@ class DashboardController extends Controller
                     ->orderByDesc('calendar_entries.date');
 
                 $applyMonthFilter($q);
-
                 $rows = $q->get();
 
                 $grouped = [];
-
                 foreach ($rows as $r) {
                     $eid = $r->employee_id;
-
                     if (!isset($grouped[$eid])) {
                         $grouped[$eid] = [
                             'employee_id' => $eid,
-                            'name' => $r->name,
-                            'total' => 0,
-                            'latest' => null,
-                            'entries' => [],
+                            'name'        => $r->name,
+                            'total'       => 0,
+                            'latest'      => null,
+                            'entries'     => [],
                         ];
                     }
-
                     $entry = [
-                        'date' => $r->date,
-                        'leave_type' => $r->leave_type,
+                        'date'             => $r->date,
+                        'leave_type'       => $r->leave_type,
                         'leave_type_other' => $r->leave_type_other,
-                        'remarks' => $r->remarks,
-                        'has_attachment' => !empty($r->attachment_path),
+                        'remarks'          => $r->remarks,
+                        'has_attachment'   => !empty($r->attachment_path),
                     ];
 
                     if ($grouped[$eid]['latest'] === null) {
                         $grouped[$eid]['latest'] = $entry;
                     }
-
                     $grouped[$eid]['total']++;
                     $grouped[$eid]['entries'][] = $entry;
                 }
 
                 $result = array_values($grouped);
-                usort($result, fn ($a, $b) => ($b['total'] ?? 0) <=> ($a['total'] ?? 0));
-
+                usort($result, fn($a, $b) => ($b['total'] ?? 0) <=> ($a['total'] ?? 0));
                 return $result;
             };
 
-            /**
-             * ✅ CTO card with latest + history
-             * Includes BOTH cto + auto_offset entries so history matches the combined "CTO total"
-             */
+            // CTO card (cto + auto_offset)
             $ctoGroupedWithHistory = function ($statuses) use ($applyMonthFilter) {
                 $statuses = is_array($statuses) ? $statuses : [$statuses];
 
                 $q = DB::table('calendar_entries')
-                    ->join('employees', 'calendar_entries.employee_id', '=', 'employees.id')
+                    ->join('users', 'calendar_entries.employee_id', '=', 'users.id')
                     ->whereIn('calendar_entries.status', $statuses)
                     ->select(
                         'calendar_entries.employee_id',
-                        'employees.name',
+                        'users.name',
                         'calendar_entries.date',
                         'calendar_entries.status',
                         'calendar_entries.remarks',
@@ -179,138 +168,71 @@ class DashboardController extends Controller
                     ->orderByDesc('calendar_entries.date');
 
                 $applyMonthFilter($q);
-
                 $rows = $q->get();
 
                 $grouped = [];
-
                 foreach ($rows as $r) {
                     $eid = $r->employee_id;
-
                     if (!isset($grouped[$eid])) {
                         $grouped[$eid] = [
                             'employee_id' => $eid,
-                            'name' => $r->name,
-                            'total' => 0,
-                            'latest' => null,
-                            'entries' => [],
+                            'name'        => $r->name,
+                            'total'       => 0,
+                            'latest'      => null,
+                            'entries'     => [],
                         ];
                     }
-
                     $entry = [
-                        'date' => $r->date,
-                        'type' => $r->status,
-                        'status' => $r->status,
-                        'remarks' => $r->remarks,
+                        'date'           => $r->date,
+                        'type'           => $r->status,
+                        'status'         => $r->status,
+                        'remarks'        => $r->remarks,
                         'has_attachment' => !empty($r->attachment_path),
                     ];
 
                     if ($grouped[$eid]['latest'] === null) {
                         $grouped[$eid]['latest'] = $entry;
                     }
-
                     $grouped[$eid]['total']++;
                     $grouped[$eid]['entries'][] = $entry;
                 }
 
                 $result = array_values($grouped);
-                usort($result, fn ($a, $b) => ($b['total'] ?? 0) <=> ($a['total'] ?? 0));
-
+                usort($result, fn($a, $b) => ($b['total'] ?? 0) <=> ($a['total'] ?? 0));
                 return $result;
             };
 
-            $onLeaveNotFiled = $leaveGroupedWithHistory('on_leave_not_filed');
-            $onLeave = $leaveGroupedWithHistory('on_leave');
-
+            // Execute queries
+            $onLeaveNotFiled    = $leaveGroupedWithHistory('on_leave_not_filed');
+            $onLeave            = $leaveGroupedWithHistory('on_leave');
             $autoOffsetNotFiled = $groupedTotals('auto_offset_not_filed');
-            $autoOffset = $groupedTotals('auto_offset');
-
-            $cto = $ctoGroupedWithHistory(['cto', 'auto_offset']);
-
-            $onDuty = $groupedTotals('on_duty');
-
-            // ✅ Planned forced leaves data for dashboard
+            $autoOffset         = $groupedTotals('auto_offset');
+            $cto                = $ctoGroupedWithHistory(['cto', 'auto_offset']);
+            $onDuty             = $groupedTotals('on_duty');
             $plannedForcedLeaves = $plannedForcedGroupedTotals();
 
             return response()->json([
-                'stats' => $stats,
-                'on_leave_not_filed' => $onLeaveNotFiled,
+                'stats'                 => $stats,
+                'on_leave_not_filed'    => $onLeaveNotFiled,
                 'auto_offset_not_filed' => $autoOffsetNotFiled,
-                'on_leave' => $onLeave,
-                'auto_offset' => $autoOffset,
-                'cto' => $cto,
-                'on_duty' => $onDuty,
+                'on_leave'              => $onLeave,
+                'auto_offset'           => $autoOffset,
+                'cto'                   => $cto,
+                'on_duty'               => $onDuty,
                 'planned_forced_leaves' => $plannedForcedLeaves,
-                'months' => $months,
+                'months'                => $months,
             ]);
         } catch (\Exception $e) {
-            \Log::error("Dashboard all endpoint error: " . $e->getMessage());
+            Log::error("Dashboard all endpoint error: " . $e->getMessage());   // ← Fixed
             return response()->json(['error' => 'Failed to load dashboard data'], 500);
         }
     }
 
-    private function normalizeMonths(Request $request): array
-    {
-        $months = $request->query('months', null);
-        $singleMonth = $request->query('month', now()->format('Y-m'));
-
-        if (is_string($months)) {
-            $months = [$months];
-        }
-
-        if (!is_array($months) || count($months) === 0) {
-            $months = [$singleMonth];
-        }
-
-        foreach ($months as $m) {
-            if (!preg_match('/^\d{4}-\d{2}$/', $m)) {
-                abort(400, 'Invalid month format. Use YYYY-MM');
-            }
-        }
-
-        return array_values(array_unique($months));
-    }
-
-    private function makeExportFilename(array $months, string $extension): string
-    {
-        $monthNames = [
-            1 => 'january',
-            2 => 'february',
-            3 => 'march',
-            4 => 'april',
-            5 => 'may',
-            6 => 'june',
-            7 => 'july',
-            8 => 'august',
-            9 => 'september',
-            10 => 'october',
-            11 => 'november',
-            12 => 'december',
-        ];
-
-        sort($months);
-
-        $first = $months[0] ?? now()->format('Y-m');
-        $last = $months[count($months) - 1] ?? $first;
-
-        [$year] = explode('-', $first);
-        $firstMonthNum = (int) explode('-', $first)[1];
-        $lastMonthNum = (int) explode('-', $last)[1];
-
-        $firstLabel = $monthNames[$firstMonthNum] ?? 'month';
-        $lastLabel = $monthNames[$lastMonthNum] ?? 'month';
-
-        $monthPart = $firstMonthNum === $lastMonthNum
-            ? $firstLabel
-            : "{$firstLabel}-{$lastLabel}";
-
-        return "employee-monthly-report-{$year}-{$monthPart}.{$extension}";
-    }
-
+    // ==================== Export Methods ====================
     private function getExportRows(array $months)
     {
         return DB::table('calendar_entries')
-            ->leftJoin('employees', 'calendar_entries.employee_id', '=', 'employees.id')
+            ->leftJoin('users', 'calendar_entries.employee_id', '=', 'users.id')
             ->where(function ($q) use ($months) {
                 foreach ($months as $m) {
                     $q->orWhere('calendar_entries.date', 'like', $m . '%');
@@ -318,7 +240,7 @@ class DashboardController extends Controller
             })
             ->select(
                 'calendar_entries.employee_id',
-                DB::raw('COALESCE(employees.name, calendar_entries.name) as name'),
+                DB::raw('COALESCE(users.name, calendar_entries.name) as name'),
                 'calendar_entries.date',
                 'calendar_entries.status',
                 'calendar_entries.leave_type',
@@ -339,11 +261,9 @@ class DashboardController extends Controller
         if (!$request->user() || $request->user()->role !== 'admin') {
             abort(403, 'Unauthorized');
         }
-
         $months = $this->normalizeMonths($request);
         $rows = $this->getExportRows($months);
         $filename = $this->makeExportFilename($months, 'xlsx');
-
         return Excel::download(new DashboardEntriesExport($rows), $filename);
     }
 
@@ -352,39 +272,79 @@ class DashboardController extends Controller
         if (!$request->user() || $request->user()->role !== 'admin') {
             abort(403, 'Unauthorized');
         }
-
         $months = $this->normalizeMonths($request);
         $rows = $this->getExportRows($months);
         $filename = $this->makeExportFilename($months, 'csv');
-
         return Excel::download(
             new DashboardEntriesCsvExport($rows),
             $filename,
             \Maatwebsite\Excel\Excel::CSV,
-            [
-                'Content-Type' => 'text/csv; charset=UTF-8',
-            ]
+            ['Content-Type' => 'text/csv; charset=UTF-8']
         );
     }
 
-    // Optional: if you still use /dashboard/stats somewhere
     public function stats(Request $request)
     {
         $month = $request->query('month', now()->format('Y-m'));
-
         if (!preg_match('/^\d{4}-\d{2}$/', $month)) {
             return response()->json(['error' => 'Invalid month format. Use YYYY-MM'], 400);
         }
-
         $query = DB::table('calendar_entries')->where('date', 'like', $month . '%');
-
         return response()->json([
-            'total_entries' => $query->count(),
-            'on_leave' => $query->clone()->where('status', 'on_leave')->count(),
-            'cto' => $query->clone()->whereIn('status', ['cto', 'auto_offset'])->count(),
-            'auto_offset' => $query->clone()->where('status', 'auto_offset')->count(),
-            'on_leave_not_filed' => $query->clone()->where('status', 'on_leave_not_filed')->count(),
+            'total_entries'        => $query->count(),
+            'on_leave'             => $query->clone()->where('status', 'on_leave')->count(),
+            'cto'                  => $query->clone()->whereIn('status', ['cto', 'auto_offset'])->count(),
+            'auto_offset'          => $query->clone()->where('status', 'auto_offset')->count(),
+            'on_leave_not_filed'   => $query->clone()->where('status', 'on_leave_not_filed')->count(),
             'auto_offset_not_filed' => $query->clone()->where('status', 'auto_offset_not_filed')->count(),
         ]);
+    }
+
+    private function normalizeMonths(Request $request): array
+    {
+        $months = $request->query('months', null);
+        $singleMonth = $request->query('month', now()->format('Y-m'));
+        if (is_string($months)) {
+            $months = [$months];
+        }
+        if (!is_array($months) || count($months) === 0) {
+            $months = [$singleMonth];
+        }
+        foreach ($months as $m) {
+            if (!preg_match('/^\d{4}-\d{2}$/', $m)) {
+                abort(400, 'Invalid month format. Use YYYY-MM');
+            }
+        }
+        return array_values(array_unique($months));
+    }
+
+    private function makeExportFilename(array $months, string $extension): string
+    {
+        $monthNames = [
+            1 => 'january',
+            2 => 'february',
+            3 => 'march',
+            4 => 'april',
+            5 => 'may',
+            6 => 'june',
+            7 => 'july',
+            8 => 'august',
+            9 => 'september',
+            10 => 'october',
+            11 => 'november',
+            12 => 'december',
+        ];
+        sort($months);
+        $first = $months[0] ?? now()->format('Y-m');
+        $last = $months[count($months) - 1] ?? $first;
+        [$year] = explode('-', $first);
+        $firstMonthNum = (int) explode('-', $first)[1];
+        $lastMonthNum = (int) explode('-', $last)[1];
+        $firstLabel = $monthNames[$firstMonthNum] ?? 'month';
+        $lastLabel = $monthNames[$lastMonthNum] ?? 'month';
+        $monthPart = $firstMonthNum === $lastMonthNum
+            ? $firstLabel
+            : "{$firstLabel}-{$lastLabel}";
+        return "employee-monthly-report-{$year}-{$monthPart}.{$extension}";
     }
 }
