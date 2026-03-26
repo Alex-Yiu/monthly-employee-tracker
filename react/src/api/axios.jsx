@@ -8,6 +8,7 @@ const api = axios.create({
   },
 });
 
+// ─── REQUEST INTERCEPTOR ───
 api.interceptors.request.use((config) => {
   const publicRoutes = ["/login", "/register", "/recover-account", "/reset-recovered-password"];
 
@@ -22,5 +23,22 @@ api.interceptors.request.use((config) => {
 
   return config;
 });
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      localStorage.removeItem("user");
+      localStorage.removeItem("token");
+      localStorage.removeItem("dashboard_filter_v1");
+
+      if (window.location.pathname !== "/login") {
+        window.location.href = "/login";
+      }
+    }
+
+    return Promise.reject(error);
+  }
+);
 
 export default api;

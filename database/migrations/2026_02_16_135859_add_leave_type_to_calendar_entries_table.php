@@ -9,8 +9,8 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('calendar_entries', function (Blueprint $table) {
-            $table->string('leave_type')->nullable()->after('status');
-            $table->string('leave_type_other')->nullable()->after('leave_type');
+            $table->string('leave_type')->nullable()->after('status'); // FL/VL except spl
+            $table->string('leave_type_other')->nullable()->after('leave_type'); // SPL ( optional )
         });
     }
 

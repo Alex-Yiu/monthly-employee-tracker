@@ -116,6 +116,7 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [exporting, setExporting] = useState(null);
+  const [balance, setBalance] = useState(null)
 
   const { isAuthenticated, isAdmin } = useContext(AuthContext);
   const navigate = useNavigate();
@@ -169,6 +170,7 @@ export default function Dashboard() {
     setCto(data.cto || []);
     setOnDuty(data.on_duty || []);
     setPlannedForcedLeaves(data.planned_forced_leaves || []);
+    setBalance(data.UserBalance);
   };
 
   const handleExport = async (type) => {
@@ -223,7 +225,6 @@ export default function Dashboard() {
   };
 
   useEffect(() => {
-    if (!isAuthenticated) return;
 
     const controller = new AbortController();
 
@@ -257,9 +258,17 @@ export default function Dashboard() {
 
         const data = dashboardRes.data || {};
 
+        console.log(data.UserBalance);
+
+
+
+
         sessionStorage.setItem(cacheKey, JSON.stringify(data));
         applyDashboardData(data);
       } catch (err) {
+    if (!isAuthenticated) console.log(true)
+
+
         if (err?.name === "CanceledError" || err?.code === "ERR_CANCELED") return;
 
         console.error("Dashboard fetch error:", err.response?.data || err.message);
@@ -292,6 +301,7 @@ export default function Dashboard() {
       </div>
     );
   }
+
 
   return (
     <>

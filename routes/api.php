@@ -42,17 +42,26 @@ Route::post('/recover-account', [AuthController::class, 'verifyRecovery']);
 Route::post('/reset-recovered-password', [AuthController::class, 'resetRecoveredPassword']);
 
 // Dashboard routes - temporarily NO AUTH (add back later when you're ready)
-Route::get('/dashboard/stats', [DashboardController::class, 'stats']);
-Route::get('/dashboard/on-leave-not-filed', [DashboardController::class, 'onLeaveNotFiled']);
-Route::get('/dashboard/auto-offset-not-filed', [DashboardController::class, 'autoOffsetNotFiled']);
-Route::get('/dashboard/on-leave', [DashboardController::class, 'onLeave']);
-Route::get('/dashboard/auto-offset', [DashboardController::class, 'autoOffset']);
-Route::get('/dashboard/cto', [DashboardController::class, 'cto']);
-Route::get('/dashboard/on-duty', [DashboardController::class, 'onDuty']);
-Route::get('/dashboard/all', [DashboardController::class, 'all']);
+// Route::get('/dashboard/stats', [DashboardController::class, 'stats']);
+// Route::get('/dashboard/on-leave-not-filed', [DashboardController::class, 'onLeaveNotFiled']);
+// Route::get('/dashboard/auto-offset-not-filed', [DashboardController::class, 'autoOffsetNotFiled']);
+// Route::get('/dashboard/on-leave', [DashboardController::class, 'onLeave']);
+// Route::get('/dashboard/auto-offset', [DashboardController::class, 'autoOffset']);
+// Route::get('/dashboard/cto', [DashboardController::class, 'cto']);
+// Route::get('/dashboard/on-duty', [DashboardController::class, 'onDuty']);
+// Route::get('/dashboard/all', [DashboardController::class, 'all']);
 
 // ✅ Protected routes
 Route::middleware('auth:sanctum')->group(function () {
+    Route::get('/dashboard/stats', [DashboardController::class, 'stats']);
+    Route::get('/dashboard/on-leave-not-filed', [DashboardController::class, 'onLeaveNotFiled']);
+    Route::get('/dashboard/auto-offset-not-filed', [DashboardController::class, 'autoOffsetNotFiled']);
+    Route::get('/dashboard/on-leave', [DashboardController::class, 'onLeave']);
+    Route::get('/dashboard/auto-offset', [DashboardController::class, 'autoOffset']);
+    Route::get('/dashboard/cto', [DashboardController::class, 'cto']);
+    Route::get('/dashboard/on-duty', [DashboardController::class, 'onDuty']);
+    Route::get('/dashboard/all', [DashboardController::class, 'all']);
+
 
     // ✅ DEBUG (TEMP): verify Sanctum auth works with your Bearer token
     Route::get('/me', function (\Illuminate\Http\Request $request) {
@@ -121,4 +130,6 @@ Route::middleware('auth:sanctum')->group(function () {
             ->orderBy('name')
             ->get();
     });
+    Route::get('getBalances', [UserBalanceController::class, 'index'])->name('balanace.index');
+    Route::get('user-balance', [UserBalanceController::class, 'index']);
 });

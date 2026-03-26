@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\CalendarEntry;
 use App\Models\User;
+use App\Models\UserBalance;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 class PlannedForcedLeaveController extends Controller
 {
@@ -166,7 +168,18 @@ class PlannedForcedLeaveController extends Controller
             'color'       => '#E64444',
         ]);
 
-        return response()->json($entry, 201);
+        $usesrBalance = UserBalance::create([
+            'calendar_entry_id' => $entry->id,
+            'user_id' => Auth::user()->id,
+            'current_fl' => 5,
+            'current_vl' => 5,
+            'used_fl' => 2,
+            'used_vl' => 0,
+            'undertime' => 0.008
+        ]);
+
+
+        return response()->json($usesrBalance, 201);
     }
 
     public function update(Request $request, $id)
@@ -231,6 +244,7 @@ class PlannedForcedLeaveController extends Controller
         }
 
         $entry->delete();
+
 
         return response()->json(null, 204);
     }

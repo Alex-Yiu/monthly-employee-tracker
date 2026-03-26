@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;        // ← Added this line
 use App\Exports\DashboardEntriesExport;
 use App\Exports\DashboardEntriesCsvExport;
+use App\Models\UserBalance;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -15,6 +16,11 @@ class DashboardController extends Controller
 {
     public function all(Request $request)
     {
+        $userBalance = UserBalance::all();
+
+
+        Log::info("USER BALANCE" . $userBalance);
+
         // ✅ supports either: ?month=YYYY-MM or ?months[]=YYYY-MM
         $months = $request->query('months', null);
         $singleMonth = $request->query('month', now()->format('Y-m'));
@@ -212,6 +218,8 @@ class DashboardController extends Controller
             $plannedForcedLeaves = $plannedForcedGroupedTotals();
 
             return response()->json([
+                'UserBalance' => $userBalance,
+
                 'stats'                 => $stats,
                 'on_leave_not_filed'    => $onLeaveNotFiled,
                 'auto_offset_not_filed' => $autoOffsetNotFiled,

@@ -123,7 +123,7 @@ class DashboardEntriesExport implements
         return [
             AfterSheet::class => function (AfterSheet $event) {
                 $sheet = $event->sheet->getDelegate();
-                $highestRow = $sheet->getHighestRow();  
+                $highestRow = $sheet->getHighestRow();
 
                 // Freeze header row
                 $sheet->freezePane('A2');

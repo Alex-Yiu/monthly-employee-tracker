@@ -62,8 +62,7 @@ class EmployeeSeeder extends Seeder
                 'position'      => null,
                 'unit'          => null,
                 'profile_photo' => null,                        // We'll remove just_profile.jpg later
-                'created_at'    => now(),
-                'updated_at'    => now(),
+
             ]);
         }
 

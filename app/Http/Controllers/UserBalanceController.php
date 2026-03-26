@@ -2,11 +2,20 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
 use App\Models\UserBalance;
 use Illuminate\Http\Request;
 
 class UserBalanceController extends Controller
 {
+
+    public function index()
+    {
+
+        $userBalance = UserBalance::all();
+        return response()->json(['balance' => $userBalance]);
+    }
+
     public function store(Request $request)
     {
         //

@@ -1,16 +1,17 @@
 // src/Components/StatCard.jsx
-import React from "react";
+import React, { useEffect } from "react";
 import {
   IconDoorExit,
   IconPerspectiveOff,
   IconUserOff,
   IconDotsVertical,
-} from "@tabler/icons-react";
-import useCountUp from "../hooks/useCountUp"; 
+} from "@tabler/icons-react"; // Add this useEffect anywhere in the component (after the auth check)
+
+import useCountUp from "../hooks/useCountUp";
 
 export default function StatCard({ icon: Icon, value, label, bgHex, textHex }) {
   // Convert value to number and animate from 0
-  const animatedValue = useCountUp(Number(value), 1800); 
+  const animatedValue = useCountUp(Number(value), 1800);
 
   return (
     <div
